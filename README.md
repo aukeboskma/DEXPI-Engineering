@@ -1,4 +1,4 @@
-# DEXPI Engineering — 0.7.0-beta.1
+# DEXPI Engineering — 0.8.0-beta.1
 
 A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, review missing connections in a browser, connect drawings into a revisioned project, define activation matrices, trace expected routes, and expose read-only context through MCP.
 
@@ -350,9 +350,9 @@ pre-releases. Existing release assets are never overwritten by the workflow.
 The **Windows portable build** GitHub Actions workflow produces an unsigned
 Windows x64 development artifact. Download the artifact from a successful run,
 extract the inner ZIP and keep the complete `DEXPI-Engineering` directory together.
-Double-click `DEXPI-Engineering.exe`; select a project JSON and optional activation
-matrix, or choose the bundled fictional demo. Click **Start workspace** to open
-the local page in the default browser. Keep the launcher open during review.
+Double-click `DEXPI-Engineering.exe`; use **Import DXF folder…**, select a project
+JSON and optional activation matrix, or choose the bundled fictional demo.
+Click **Start workspace** to open the local page in the default browser. Keep the launcher open during review.
 The output folder is explicitly selected; each session writes new reviewed
 drafts to a unique review directory, never over the original.
 
@@ -364,8 +364,9 @@ All existing commands remain available from PowerShell:
 .\DEXPI-Engineering.exe mcp .\demo\project.json --matrix .\demo\matrix.json
 ```
 
-The desktop launcher can create a project from reviewed process-context JSON
-files. Raw DXF conversion, DEXPI export and MCP remain CLI operations.
+The desktop launcher can import a DXF folder or create a project from reviewed
+process-context JSON files. Individual raw DXF conversion, DEXPI export and MCP
+remain available through the CLI.
 The portable package includes Python and dependencies; no separate Python setup
 is required. It is not a single-file bundle: keeping the executable and
 `_internal` together avoids extracting the runtime on every start. No
