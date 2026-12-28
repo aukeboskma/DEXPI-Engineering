@@ -1,10 +1,9 @@
-# DEXPI Engineering v0.9.0-beta.1 handoff
+# DEXPI Engineering v0.9.0-beta.2 handoff
 
 ## Current checkpoint
 
-PRs #13 through #20 are merged. The Windows beta is published.
-Check GitHub status before continuing. PR #22 depends on #21, and the
-interactive medium transition PR depends on #23. Layer exclusions are #24.
+The beta.2 release branch includes #21 through #25. The gap proposal changes
+from #22 needed a separate merge because the original base was a feature branch.
 Combined local checks passed 15 Node and 122 Python tests with one skip.
 Both private drawings passed save and reload of a join and a branch plus
 batch gap proposals. Check stale revisions next, then continue with MCP.
