@@ -87,14 +87,14 @@ function localPoint(x,y){
   return [(d*(x-ox)-c*(y-oy))/det,(a*(y-oy)-b*(x-ox))/det];
 }
 function symbolControls(){
-  const tank=$('valve-kind').value==='Tank';
-  $('add-part').hidden=tank;
-  $('state-controls').hidden=tank;
+  const equipment=['Tank','CentrifugalPump'].includes($('valve-kind').value);
+  $('add-part').hidden=equipment;
+  $('state-controls').hidden=equipment;
 }
 $('valve-kind').onchange=()=>{
-  if($('valve-kind').value==='Tank'&&(rule.parts.length||Object.keys(rule.states).length)){
+  if(['Tank','CentrifugalPump'].includes($('valve-kind').value)&&(rule.parts.length||Object.keys(rule.states).length)){
     $('valve-kind').value=rule.class;
-    $('symbol-status').textContent='Remove valve parts and states before switching to Tank.';
+    $('symbol-status').textContent='Remove valve parts and states before switching to equipment.';
   }
   symbolControls();
 };
@@ -155,7 +155,7 @@ $('design').onclick=()=>{
   const name=drawing.labels[anchor][1];
   const blocks=library().blocks,key=ruleKey();
   const existing=Object.hasOwn(blocks,key)?blocks[key]:null;
-  if(existing&&!['OperatedValve','ButterflyValve','Tank'].includes(existing.class)){
+  if(existing&&!['OperatedValve','ButterflyValve','Tank','CentrifugalPump'].includes(existing.class)){
     $('cad-info').textContent='This block already has an unsupported symbol rule.';anchor=null;return;
   }
   const outline=drawing.labels[anchor][0]==='TANK CANDIDATE';

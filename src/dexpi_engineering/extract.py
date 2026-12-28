@@ -30,6 +30,10 @@ def point(v):
 
 def load_rules(path):
     rules = json.loads(Path(path).read_text(encoding="utf-8"))
+    return validate_rules(rules)
+
+
+def validate_rules(rules):
     tol = rules["snap_tolerance"]
     if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0:
         raise ValueError("snap_tolerance must be finite and positive")
