@@ -52,12 +52,14 @@ class LocalSession:
         eventlog.emit("desktop_session_stopped", action="desktop")
 
 
-def desktop():
+def desktop(smoke=False):
     # Keep Tk out of CLI/MCP startup and allow ordinary headless CLI use.
     import tkinter as tk
     from tkinter import ttk, filedialog, messagebox, simpledialog
 
     root = tk.Tk()
+    if smoke:
+        root.withdraw()
     root.title("DEXPI Engineering")
     root.minsize(630, 350)
     root.columnconfigure(0, weight=1)
@@ -104,6 +106,8 @@ def desktop():
         fields.extend((field, browse))
 
     def fail(exc):
+        if smoke:
+            raise exc
         eventlog.emit("desktop_operation_failed", "ERROR", action="desktop", error_type=type(exc).__name__)
         state.set("Operation refused. See details.")
         messagebox.showerror("DEXPI Engineering", str(exc), parent=root)
@@ -172,7 +176,8 @@ def desktop():
             location.set(session.url)
             output.set(f"New reviews: {session.target}")
             state.set("Workspace running. Keep this launcher open while reviewing.")
-            open_browser()
+            if not smoke:
+                open_browser()
         except Exception as exc:
             fail(exc)
 
@@ -229,7 +234,26 @@ def desktop():
               wraplength=590).grid(row=10, column=0, columnspan=3, sticky="w", pady=(10, 0))
     root.protocol("WM_DELETE_WINDOW", close)
     try:
-        root.mainloop()
+        if smoke:
+            from tempfile import TemporaryDirectory
+            from urllib.request import build_opener, ProxyHandler
+            with TemporaryDirectory(prefix="dexpi-desktop-smoke-") as tmp:
+                parent.set(tmp)
+                load_demo()
+                start()
+                try:
+                    if session is None:
+                        raise RuntimeError("The desktop workspace did not start")
+                    with build_opener(ProxyHandler({})).open(session.url, timeout=10) as response:
+                        if response.status != 200 or b"DEXPI Engineering" not in response.read():
+                            raise RuntimeError("The desktop workspace did not return editor HTML")
+                finally:
+                    if session is not None:
+                        session.close()
+                    root.destroy()
+            print("PASS: frozen desktop launcher and local workspace")
+        else:
+            root.mainloop()
     finally:
         eventlog.close()
     return 0
@@ -239,6 +263,8 @@ def main(argv=None):
     # Command arguments retain CLI semantics, including stdio MCP. No desktop
     # output can pollute the protocol when arguments are present.
     args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["--desktop-self-test"]:
+        return desktop(smoke=True)
     if args:
         from .cli import main as cli
         return cli(args)

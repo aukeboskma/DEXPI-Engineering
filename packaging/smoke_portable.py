@@ -63,8 +63,14 @@ def main():
         ledger = json.loads((export / "translation-ledger.json").read_text(encoding="utf-8"))
         assert ledger["roundtrip"]["offpage_references_checked"] == 2, ledger["roundtrip"]
         asyncio.run(asyncio.wait_for(mcp_smoke(project, matrix, logs), timeout=120))
-        # Confirm embedded launcher and authenticated local web server are available
-        # through source integration tests; the frozen offline HTML proves web data bundling.
+        # On the Windows build host also instantiate the actual bundled Tk
+        # widgets and start/fetch/stop the local workspace, without a browser.
+        if os.name == "nt":
+            gui = subprocess.run([str(EXE), "--desktop-self-test"], text=True, encoding="utf-8",
+                                 cwd=work, capture_output=True, timeout=60,
+                                 env={**os.environ, "PYTHONUTF8": "1", "DEXPI_LOG_DIR": str(logs)})
+            if gui.returncode or "PASS: frozen desktop launcher" not in gui.stdout:
+                raise RuntimeError(f"Desktop smoke failed: {gui.returncode}: {gui.stderr}\n{gui.stdout}")
         print("PASS: frozen CLI, ring coverage, HTML assets, XLSX round-trip, DEXPI round-trip and MCP stdio")
 
 
