@@ -4,8 +4,9 @@ from pathlib import Path
 from .corrections import projection
 
 
-def render_editor(context, ledger, geometry=None, session=None):
+def render_editor(context, ledger, geometry=None, session=None, cad=None):
     data = projection(context)
+    data["cad"] = cad
     data["geometry"] = geometry or []
     if session is not None:
         data["session"] = session
@@ -18,7 +19,7 @@ def render_editor(context, ledger, geometry=None, session=None):
     script = Path(__file__).with_name("editor.js").read_text(encoding="utf-8")
     return template.replace("__SCRIPT__",script).replace("__DATA__",payload)
 
-def write_editor(path, context, ledger, geometry=None):
-    page = render_editor(context, ledger, geometry)
+def write_editor(path, context, ledger, geometry=None, cad=None):
+    page = render_editor(context, ledger, geometry, cad=cad)
     with Path(path).open("x", encoding="utf-8") as file:
         file.write(page)

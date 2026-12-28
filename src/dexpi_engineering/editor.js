@@ -60,7 +60,25 @@ function poly(pts){return pts.map(p=>p[0]+','+-p[1]).join(' ')}
 const all=D.edges.flatMap(e=>e.points).concat(D.ports.map(p=>p.xy),D.opens.filter(o=>o.xy).map(o=>o.xy));
 const bounds=all.length?all:[[0,0],[100,100]];
 const minX=Math.min(...bounds.map(p=>p[0])),maxX=Math.max(...bounds.map(p=>p[0])),minY=Math.min(...bounds.map(p=>-p[1])),maxY=Math.max(...bounds.map(p=>-p[1]));
-const initial=[minX-10,minY-10,maxX-minX+20,maxY-minY+20];let vb=initial.slice();
+const initial=D.cad?.bounds || [minX-10,minY-10,maxX-minX+20,maxY-minY+20];let vb=initial.slice();
+const cad = D.cad && new DOMParser().parseFromString(D.cad.svg, "image/svg+xml").documentElement;
+if (cad) {
+  $("inspect").hidden = false;
+  const [x,y,width,height] = D.cad.bounds;
+  for (const [key,value] of Object.entries({x,y,width,height})) cad.setAttribute(key,value);
+  cad.onclick = event => {
+    const handle = event.target.dataset.handle;
+    const label = D.cad.labels[handle];
+    if (!label || !$("select-cad").checked) return;
+    event.stopPropagation();
+    $("entity").textContent = label.join(" · ") + " · #" + handle;
+    for (const path of cad.querySelectorAll("path")) {
+      path.style.filter = path.dataset.handle === handle ? "drop-shadow(0 0 2px orange)" : "";
+      path.style.stroke = path.dataset.handle === handle ? "#ec7400" : "";
+    }
+  };
+  $("select-cad").onchange = () => { if ($("select-cad").checked) $("cad").checked=true; render() };
+}
 function update(){svg.setAttribute('viewBox',vb.join(' '))}
 function screenPoint(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return [q.x,-q.y]}
 function nearest(pts,p){let best=null;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(!l)continue;const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)),q=[a[0]+t*dx,a[1]+t*dy],d=dist(p,q);if(!best||d<best.d)best={segment:i,t,d}}return best}
@@ -72,6 +90,11 @@ function render(){
   $('issues').replaceChildren();for(const o of D.opens){const b=element('button',o.id);b.className='issue'+(handled.has(o.id)?' done':'')+(active?.id===o.id?' active':'');b.append(element('small',o.medium+' · '+(done.has(o.id)?'Proposed':o.intentional?'Previously intentional':o.editable?'Open':'Geometry uncertain')));b.onclick=()=>select(o);$('issues').append(b)}
   $('findings').replaceChildren();for(const f of D.findings){if(f.code==='unmapped_physical_endpoint'&&f.endpoint.item.startsWith('OPEN:'))continue;const d=element('div',f.code.replaceAll('_',' ')+' · '+(f.connection||f.item||f.node_id||''));d.className='finding';$('findings').append(d)}
   svg.replaceChildren();
+  if (cad && $("cad").checked) {
+    svg.append(cad);
+    cad.style.pointerEvents = $("select-cad").checked ? "auto" : "none";
+    if ($("select-cad").checked) { update(); return; }
+  }
   if($('cad').checked)for(const g of D.geometry)if(g.pts?.length>1)svg.append(V('polyline',{points:poly(g.pts),fill:'none',stroke:'#9ba7b0','stroke-width':.45,'vector-effect':'non-scaling-stroke','pointer-events':'none'}));
   const medium=$('medium').value;
   for(const e of D.edges){if(e.points.length<2||(medium&&e.medium!==medium))continue;const p=V('polyline',{points:poly(e.points),class:'pipe',stroke:colors.get(e.medium),opacity:e.editable?1:.45});const t=V('title',{});t.textContent=e.id+' · '+e.medium;p.append(t);p.onclick=ev=>{ev.stopPropagation();if($('waypoint').checked){route.push(screenPoint(ev));render();return}const n=nearest(e.points,screenPoint(ev));if(n)pick({kind:'pipe',id:e.id,segment:n.segment,t:n.t})};svg.append(p)}
@@ -103,7 +126,7 @@ $('medium').onchange=render;$('cad').onchange=render;
 function zoom(f){vb=[vb[0]+vb[2]*(1-f)/2,vb[1]+vb[3]*(1-f)/2,vb[2]*f,vb[3]*f];update()}
 $('plus').onclick=()=>zoom(.75);$('minus').onclick=()=>zoom(1.33);$('fit').onclick=()=>{vb=initial.slice();update()};
 svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.85:1.18)},{passive:false});
-let drag=null,moved=false;svg.onpointerdown=e=>{if(e.target!==svg)return;drag=[e.clientX,e.clientY,...vb];moved=false;svg.setPointerCapture?.(e.pointerId)};svg.onpointermove=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>3)moved=true;const r=svg.getBoundingClientRect(),s=Math.min(r.width/drag[4],r.height/drag[5]);if(s>0&&moved){vb=[drag[2]-(e.clientX-drag[0])/s,drag[3]-(e.clientY-drag[1])/s,drag[4],drag[5]];update()}};svg.onpointerup=()=>drag=null;svg.onpointercancel=()=>drag=null;svg.onclick=e=>{if(!moved&&active&&$('waypoint').checked){route.push(screenPoint(e));render()}moved=false};
+let drag=null,moved=false;svg.onpointerdown=e=>{if(e.target!==svg && !cad?.contains(e.target))return;drag=[e.clientX,e.clientY,...vb];moved=false;svg.setPointerCapture?.(e.pointerId)};svg.onpointermove=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>3)moved=true;const r=svg.getBoundingClientRect(),s=Math.min(r.width/drag[4],r.height/drag[5]);if(s>0&&moved){vb=[drag[2]-(e.clientX-drag[0])/s,drag[3]-(e.clientY-drag[1])/s,drag[4],drag[5]];update()}};svg.onpointerup=()=>drag=null;svg.onpointercancel=()=>drag=null;svg.onclick=e=>{if(!moved&&active&&$('waypoint').checked){route.push(screenPoint(e));render()}moved=false};
 async function request(path, snapshot){
   const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':D.session.token},body:JSON.stringify(snapshot)});
   const data=await res.json();if(!res.ok)throw Error(data.error||'Validation failed');return data.result;
