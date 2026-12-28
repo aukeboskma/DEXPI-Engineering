@@ -2,8 +2,12 @@
 
 ## Current checkpoint
 
-PRs #13 through #19 are merged. The Windows beta is published.
-Check branch codex/undo-waypoint for the connection editor change.
+PRs #13 through #20 are merged. The Windows beta is published.
+Check GitHub status before continuing. PR #22 depends on #21, and the
+interactive medium transition PR depends on #23. Layer exclusions are #24.
+Combined local checks passed 15 Node and 122 Python tests with one skip.
+Both private drawings passed save and reload of a join and a branch plus
+batch gap proposals. Check stale revisions next, then continue with MCP.
 Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first.
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
@@ -14,6 +18,13 @@ Choose Tank for large block references. Set each port medium from the configured
 pipe layers or leave it inferred. Separate media may meet at different valve ports.
 Loose outlines are not automatically classified as equipment. Check routes
 separately before assuming that fluid can pass through a valve.
+
+## Interactive medium transitions
+
+Route tracing defaults to one medium. Select a different End medium to trace
+through declared internal connections in a selected state. Saved route checks
+and replay remain single-medium. The mixed-media regression checks both open
+and closed valve positions. No direct joining of different pipe media is allowed.
 
 ## Verified
 
