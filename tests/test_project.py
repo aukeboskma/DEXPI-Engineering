@@ -133,3 +133,70 @@ class RouteTests(unittest.TestCase):
         with self.assertRaises(ValueError): find_route(p,self.start,self.end,"product",m,[{"sequence":"FILL","step":20},{"sequence":"CIP","step":20}])
     def test_wrong_medium(self):
         with self.assertRaises(ValueError): find_route(linked(),self.start,self.end,"steam")
+
+class ProjectExportTests(unittest.TestCase):
+    def test_native_reference_roundtrip(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from dexpi_engineering.project_export import export_project
+        with TemporaryDirectory() as t:
+            out=Path(t)/"export"
+            r=export_project(linked(True),out)
+            self.assertEqual(r["roundtrip"]["offpage_references_checked"],2)
+            self.assertEqual(r["roundtrip"]["pipes_checked"],3)
+            self.assertEqual(r["roundtrip"]["mandatory_issues"],0)
+            self.assertTrue((out/"draft-project.xml").is_file())
+    def test_duplicate_tags_refused(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from dexpi_engineering.project_export import export_project
+        p=fixture()
+        p["sheets"]["B"]["context"]["model"]["items"]["DESTINATION"]["tag"]="TA100100"
+        p["sheets"]["B"]["sha256"]=digest(p["sheets"]["B"]["context"])
+        with TemporaryDirectory() as t:
+            out=Path(t)/"export"
+            with self.assertRaises(ValueError): export_project(p,out)
+            self.assertFalse(out.exists())
+
+class ProjectEditorTests(unittest.TestCase):
+    def test_local_editor_review_matrix_and_route(self):
+        import json,re
+        from http.client import HTTPConnection
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Thread
+        from dexpi_engineering.project_editor import make_server
+        p=linked(True)
+        with TemporaryDirectory() as t:
+            out=Path(t)/"review"
+            with make_server(p,matrix(p),out,0) as server:
+                thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+                client=HTTPConnection("127.0.0.1",server.server_port,timeout=20)
+                try:
+                    client.request("GET","/")
+                    response=client.getresponse();self.assertEqual(response.status,200)
+                    html=response.read().decode()
+                    token=json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>',html).group(1))["session"]["token"]
+                    def post(path,data,auth=token):
+                        client.request("POST",path,json.dumps(data),{"Content-Type":"application/json","X-Review-Token":auth})
+                        r=client.getresponse();return r.status,json.loads(r.read())
+                    self.assertEqual(post("/save-matrix",matrix(p),"wrong")[0],403)
+                    self.assertFalse(out.exists())
+                    q={"start":endpoint("A","SOURCE","P"),"end":endpoint("B","DESTINATION","P"),"medium":"product","matrix":matrix(p),"selected":[{"sequence":"FILL","step":20}]}
+                    status,r=post("/route",q)
+                    self.assertEqual(status,200,r);self.assertTrue(r["result"]["found"])
+                    self.assertFalse(out.exists())
+                    self.assertEqual(post("/save-matrix",matrix(p))[0],200)
+                    self.assertTrue((out/"matrix.json").exists())
+                    self.assertEqual(post("/save-matrix",matrix(p))[0],400)
+                    remove=proposal(p,[{"id":"L1","kind":"disconnect","note":"Fictional revision"}])
+                    self.assertEqual(post("/apply-links",remove)[0],200)
+                    self.assertEqual(post("/apply-links",remove)[0],400)
+                    self.assertEqual(validate(p)["links"],1)
+                finally:
+                    client.close();server.shutdown();thread.join(timeout=10)
+    def test_html_safe_embedded_data(self):
+        from dexpi_engineering.project_editor import render
+        p=fixture()
+        p["project_id"]="</script><script>alert(1)</script>"
+        self.assertNotIn("</script><script>alert(1)",render(p))

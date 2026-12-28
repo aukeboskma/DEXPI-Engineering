@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "status": "draft",
+  "source_id": "fictional-A",
+  "model": {
+    "sheet": "A",
+    "items": {
+      "SOURCE": {
+        "cat": "equipment",
+        "kind": "tank",
+        "tag": "TA100100",
+        "bb": [
+          -1,
+          -2,
+          1,
+          2
+        ]
+      },
+      "OPC": {
+        "cat": "connector",
+        "kind": null,
+        "tag": null,
+        "opc": {
+          "direction": "out",
+          "code": "DEMO-L1",
+          "drawing": "B"
+        }
+      },
+      "VALVE": {
+        "cat": "component",
+        "kind": "on_off_valve",
+        "tag": "YV100100",
+        "bb": [
+          7,
+          -2,
+          13,
+          2
+        ]
+      }
+    },
+    "instruments": {},
+    "conns": [
+      {
+        "id": "A",
+        "from": {
+          "item": "SOURCE",
+          "port": "P"
+        },
+        "to": {
+          "item": "VALVE",
+          "port": "L"
+        },
+        "svc": "product",
+        "dir": null,
+        "geom": [
+          [
+            0,
+            0
+          ],
+          [
+            8,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "B",
+        "from": {
+          "item": "VALVE",
+          "port": "R"
+        },
+        "to": {
+          "item": "OPC",
+          "port": "P"
+        },
+        "svc": "product",
+        "dir": null,
+        "geom": [
+          [
+            12,
+            0
+          ],
+          [
+            20,
+            0
+          ]
+        ]
+      }
+    ]
+  },
+  "port_state_model": {
+    "tekening": "A",
+    "items": {
+      "SOURCE": {
+        "poorten": [
+          {
+            "naam": "P",
+            "medium": "product",
+            "xy": [
+              0,
+              0
+            ]
+          }
+        ],
+        "standen": {}
+      },
+      "OPC": {
+        "poorten": [
+          {
+            "naam": "P",
+            "medium": "product",
+            "xy": [
+              20,
+              0
+            ]
+          }
+        ],
+        "standen": {}
+      },
+      "VALVE": {
+        "poorten": [
+          {
+            "naam": "L",
+            "medium": "product",
+            "xy": [
+              8,
+              0
+            ]
+          },
+          {
+            "naam": "R",
+            "medium": "product",
+            "xy": [
+              12,
+              0
+            ]
+          }
+        ],
+        "standen": {
+          "open": [
+            [
+              "L",
+              "R"
+            ]
+          ],
+          "closed": []
+        }
+      }
+    },
+    "verbindingen": [
+      {
+        "id": "A",
+        "van": {
+          "item": "SOURCE",
+          "port": "P"
+        },
+        "naar": {
+          "item": "VALVE",
+          "port": "L"
+        },
+        "medium": "product",
+        "richting": null
+      },
+      {
+        "id": "B",
+        "van": {
+          "item": "VALVE",
+          "port": "R"
+        },
+        "naar": {
+          "item": "OPC",
+          "port": "P"
+        },
+        "medium": "product",
+        "richting": null
+      }
+    ]
+  },
+  "supplied_context": {}
+}

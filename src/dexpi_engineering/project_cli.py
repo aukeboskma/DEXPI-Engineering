@@ -18,6 +18,8 @@ def register(sub):
     for name in ("project-validate","project-candidates"):
         p=sub.add_parser(name,help="Review project integrity or find off-page link candidates")
         p.add_argument("project",type=Path)
+    p=sub.add_parser("project-export",help="Export combined DEXPI with reviewed numbered off-page references")
+    p.add_argument("project",type=Path);p.add_argument("--out",type=Path,required=True)
     p=sub.add_parser("project-apply",help="Apply a revision-bound link proposal to a fresh project")
     p.add_argument("project",type=Path);p.add_argument("proposal",type=Path)
     p.add_argument("--out",type=Path,required=True)
@@ -56,6 +58,9 @@ def run(args):
         data=project.validate(p)
     elif action=="project-candidates":
         data=project.candidates(p)
+    elif action=="project-export":
+        from .project_export import export_project
+        data=export_project(p,args.out)
     elif action=="project-apply":
         r=project.apply_links(p,project.read(args.proposal));project.write(args.out,r);data=project.validate(r)
     elif action=="matrix-create":

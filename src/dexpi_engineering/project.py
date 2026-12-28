@@ -197,7 +197,7 @@ def validate(project):
     for s,r in project["sheets"].items():
         for item, obj in r["context"]["model"]["items"].items():
             if obj.get("tag"):
-                tags[key(obj["tag"])].append({"sheet":s,"item":item})
+                tags[key(obj["tag"]).replace("-","")].append({"sheet":s,"item":item})
     for tag, refs in tags.items():
         if len(refs)>1:
             findings.append({"code":"duplicate_tag_across_project","tag":tag,"references":refs})
@@ -237,7 +237,7 @@ def apply_links(project, proposal):
     """Apply a revision-bound review; results remain draft and original remains unchanged."""
     validate(project)
     if (proposal.get("format")!=PATCH_FORMAT or proposal.get("schema_version")!=1 or
-            proposal.get("base_sha256")!=digest(project) or not isinstance(proposal.get("actions"),list)):
+            proposal.get("base_sha256")!=digest(project) or not isinstance(proposal.get("actions"),list) or not proposal["actions"]):
         raise ValueError("Link proposal does not match project revision")
     result=deepcopy(project)
     index=sheet_index(result)

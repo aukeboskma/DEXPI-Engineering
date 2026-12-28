@@ -12,7 +12,7 @@ from .activation import selections
 
 def graph(project, medium, states=None):
     """Build a port graph with no unreviewed cross-sheet edges or inferred internal paths."""
-    report=validate(project)
+    validate(project)
     index=sheet_index(project)
     adjacency=defaultdict(list)
     warnings=[]
@@ -83,6 +83,8 @@ def find_route(project, start, end, medium, matrix=None, selected=None):
     state,warnings=selections(project,matrix,selected or []) if matrix is not None else ({},[])
     adjacency,graph_warnings=graph(project,medium,state)
     a,b=node(start),node(end)
+    if a==b:
+        raise ValueError("Select distinct start and end ports")
     if a not in adjacency or b not in adjacency:
         raise ValueError("Unknown or incompatible start/end port")
     q=deque([a]); prev={a:None}
