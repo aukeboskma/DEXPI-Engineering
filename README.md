@@ -401,3 +401,15 @@ npm test
 GitHub Actions runs Python DEXPI/MCP and JavaScript DOM tests on each push and pull request. Only fictional examples belong in this repository. Do not commit real drawings, plant identifiers, exports, PLC code or credentials. See [AGENTS.md](AGENTS.md).
 
 Dependencies: ezdxf 1.4.5, NetworkX 3.x, openpyxl 3.1.5, defusedxml 0.7.1, optional pyDEXPI 2.3.0 and MCP Python SDK 1.30.0. No third-party project source code was copied. Review and choose a project license before public distribution.
+
+### Optional DXF recognition settings
+
+Set top-level `crossing_gap_length` to the expected break width in drawing units.
+Zero or omission disables it. The importer proposes straight same-layer continuity
+only for aligned ends around a single centered perpendicular pipe. Snap tolerance
+also controls width and centering. Inspect `review_crossing_gap` findings before
+using the draft. The crossing is not a branch. Unmarked objects can be missed.
+
+Set `endpoint_ports_only` on a block rule to retain only port locations supported
+by nearby pipe endpoints. Use this for variable equipment or valve configurations
+without state definitions. Omit it to keep free ports available for manual review.

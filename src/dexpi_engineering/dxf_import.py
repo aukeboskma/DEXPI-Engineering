@@ -36,11 +36,15 @@ def to_context(draft, sheet):
     port_owner = {p["id"]:(o,p) for o in objects.values() for p in o["ports"]}
     pipe_owner = {e:p for p in draft["pipes"] for e in p["endpoints"]}
     matches = {}
+    extensions = {}
     for link in draft["links"]:
         a,b = link["a"],link["b"]
         if a in matches or b in matches:
             raise ValueError("Nonunique extraction candidate")
         matches[a],matches[b]=b,a
+        if link.get("kind")=="crossing_gap":
+            target=pipe_owner[b]
+            extensions[a]=target["vertices"][0 if target["endpoints"][0]==b else -1]
     for oid,o in objects.items():
         x,y=o["position"]
         pts=[o["position"]]+[p["point"] for p in o["ports"]]
@@ -75,6 +79,11 @@ def to_context(draft, sheet):
     for pipe in draft["pipes"]:
         points=deepcopy(pipe["vertices"])
         a,b=[end(e,xy) for e,xy in zip(pipe["endpoints"],(points[0],points[-1]))]
+        first,last=pipe["endpoints"]
+        if first in extensions:
+            points.insert(0,list(extensions[first]))
+        if last in extensions:
+            points.append(list(extensions[last]))
         da=(items.get(a["item"],{}).get("opc") or {}).get("direction")
         db=(items.get(b["item"],{}).get("opc") or {}).get("direction")
         # Structural orientation for explicitly configured off-page references only.
