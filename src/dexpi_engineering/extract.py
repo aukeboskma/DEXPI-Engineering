@@ -15,6 +15,7 @@ CLASSES = {
     "Tank": "equipment", "CentrifugalPump": "equipment",
     "HeatExchanger": "equipment", "OperatedValve": "component",
     "ButterflyValve": "component", "ProcessInstrumentationFunction": "instrument",
+    "FlowInPipeOffPageConnector": "connector", "FlowOutPipeOffPageConnector": "connector",
 }
 TAG = re.compile(r"[A-Za-z]{1,12}-?[0-9]{2,12}[A-Za-z]?[A-Za-z0-9_.-]*", re.ASCII)
 
@@ -58,6 +59,14 @@ def load_rules(path):
                 raise ValueError(f"{name}: invalid port {port}")
         if CLASSES[rule["class"]] == "instrument" and ports:
             raise ValueError(f"{name}: signal ports are not supported as pipe ports")
+        media = rule.get("port_media", {})
+        if not isinstance(media, dict) or any(k not in ports or not isinstance(v, str) or not v.strip() for k,v in media.items()):
+            raise ValueError(f"{name}: invalid port_media")
+        if CLASSES[rule["class"]] == "connector":
+            if len(ports) != 1 or not isinstance(rule.get("code_attribute"), str) or not rule["code_attribute"].strip():
+                raise ValueError(f"{name}: off-page connector requires one port and code_attribute")
+            if "drawing_attribute" in rule and not isinstance(rule["drawing_attribute"], str):
+                raise ValueError(f"{name}: invalid drawing_attribute")
     return rules
 
 
@@ -139,7 +148,7 @@ def extract(path, rules_path):
                 point(matrix.transform((1, 0, 0)))
                 point(matrix.transform((0, 1, 0)))
                 ports = [{"id": f"o:{handle}:{name}", "name": name,
-                          "point": point(matrix.transform((*coords, 0)))}
+                          "point": point(matrix.transform((*coords, 0))), "medium": rule.get("port_media",{}).get(name)}
                          for name, coords in sorted(rule.get("ports", {}).items())]
                 position = point(e.ocs().to_wcs(e.dxf.insert))
             except (ValueError, ArithmeticError) as exc:
@@ -148,14 +157,25 @@ def extract(path, rules_path):
             tags = [a.dxf.text.strip() for a in e.attribs if a.dxf.tag.casefold() in tag_keys and a.dxf.text.strip()]
             unique = set(tags)
             tag = tags[0] if tags and len(unique) == 1 and TAG.fullmatch(tags[0]) else None
-            if tag is None:
+            opc = None
+            if CLASSES[rule["class"]] == "connector":
+                def attribute(key):
+                    values = {a.dxf.text.strip() for a in e.attribs if a.dxf.tag.casefold() == key.casefold() and a.dxf.text.strip()}
+                    return next(iter(values)) if len(values) == 1 else None
+                opc = {"direction": "in" if rule["class"] == "FlowInPipeOffPageConnector" else "out",
+                       "code": attribute(rule["code_attribute"]),
+                       "drawing": attribute(rule.get("drawing_attribute", ""))}
+                if not opc["code"]:
+                    issue("missing_offpage_code", [handle], e.dxf.name)
+                tag = None
+            elif tag is None:
                 issue("missing_or_ambiguous_tag", [handle], repr(tags), "blocking")
             if CLASSES[rule["class"]] != "instrument" and not ports:
                 issue("no_port_rules", [handle], e.dxf.name)
             result["objects"].append(dict(id=f"o:{handle}", handle=handle, block=e.dxf.name,
                 layer=layer, tag=tag, tag_candidates=tags, dexpi_class=rule["class"],
                 category=CLASSES[rule["class"]], position=position, ports=ports,
-                rotation=e.dxf.rotation))
+                rotation=e.dxf.rotation, opc=opc))
         elif kind in ("LINE", "LWPOLYLINE") and layer.casefold() in layers:
             try:
                 if kind == "LINE":
@@ -214,7 +234,7 @@ def _link(result, tol, issue):
             pts[eid] = (p, pipe["handle"], pipe["network_group"], "pipe")
     for obj in result["objects"]:
         for port in obj["ports"]:
-            pts[port["id"]] = (port["point"], obj["handle"], None, "port")
+            pts[port["id"]] = (port["point"], obj["handle"], port.get("medium"), "port")
     index = sorted((p[0][0], eid) for eid, p in pts.items())
     xs = [x for x, _ in index]
     def inrange(low, high):
@@ -254,7 +274,7 @@ def _link(result, tol, issue):
             q, h, g, k = pts[other]
             if h == handle or (kind == k == "port") or math.dist(p, q) > tol:
                 continue
-            if kind == k == "pipe" and g != group:
+            if group is not None and g is not None and g != group:
                 issue("different_network_contact", [handle, h], f"{eid} / {other}: not connected")
                 blocked.update((eid, other))
                 continue

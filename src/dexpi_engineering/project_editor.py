@@ -11,7 +11,7 @@ from .http_request import read_body, discard_body
 from .corrections import digest
 from .route_checks import run_checks
 
-from .project import validate, candidates, sheet_index, apply_links, write, PATCH_FORMAT
+from .project import validate, candidates, sheet_index, apply_links, add_sheet, write, PATCH_FORMAT
 from .activation import empty_matrix, validate_matrix
 from .routes import find_route
 
@@ -32,7 +32,8 @@ def projection(project, matrix=None):
             items.append({"id":i,"tag":obj.get("tag"),"kind":obj.get("kind"),"category":obj["cat"],
                           "bb":obj.get("bb"),"ports":[{"port":p["naam"],"medium":p["medium"],"xy":p.get("xy")} for p in spec["poorten"]],
                           "states":list(spec.get("standen") or {})})
-        sheets.append({"id":s,"items":items,"edges":[{"id":e["id"],"medium":e["svc"],"points":e.get("geom",[]),
+        imported=c.get("supplied_context",{}).get("dxf_import",{})
+        sheets.append({"id":s,"items":items,"import_findings":imported.get("findings",[]),"edges":[{"id":e["id"],"medium":e["svc"],"points":e.get("geom",[]),
                        "from":e["from"],"to":e["to"]} for e in index[s]["edges"].values()]})
     return {"report":report,"sheets":sheets,"links":project["links"],"candidates":candidates(project),
             "matrix":matrix,"patch_format":PATCH_FORMAT}
@@ -87,6 +88,18 @@ def make_server(project,matrix,out,port=8766):
         def do_GET(self):
             if not self.host():
                 self.reply(403,{"error":"Invalid host"});return
+            from urllib.parse import urlsplit, parse_qs
+            location=urlsplit(self.path)
+            if location.path=="/sheet-review":
+                sheet=parse_qs(location.query).get("sheet",[""])[0]
+                if sheet not in project["sheets"]:
+                    self.reply(404,{"error":"Unknown drawing"});return
+                from .connection_editor import render_editor
+                c=project["sheets"][sheet]["context"]
+                imported=c.get("supplied_context",{}).get("dxf_import",{})
+                ledger={"findings":imported.get("findings",[]),"summary":{"mapped_partial":sum(
+                    any(e[k]["item"].startswith("OPEN:") for k in ("from","to")) for e in c["model"]["conns"])}}
+                self.reply(200,render_editor(c,ledger).encode("utf-8"),"text/html; charset=utf-8");return
             if self.path!="/":
                 self.reply(404,{"error":"Not found"});return
             self.reply(200,page,"text/html; charset=utf-8")
@@ -95,7 +108,7 @@ def make_server(project,matrix,out,port=8766):
                 discard_body(self, 4*1024*1024)
                 eventlog.emit("local_request_refused","WARNING",status_code=403)
                 self.reply(403,{"error":"Invalid session"});return
-            action={p:p[1:] for p in ("/validate-links","/apply-links","/validate-matrix","/save-matrix","/route","/route-checks","/logs","/workbook-import","/workbook-export","/isolation-checks","/feedback-compare","/replay")}.get(self.path,"unknown")
+            action={p:p[1:] for p in ("/validate-links","/apply-links","/apply-sheet-review","/validate-matrix","/save-matrix","/route","/route-checks","/logs","/workbook-import","/workbook-export","/isolation-checks","/feedback-compare","/replay")}.get(self.path,"unknown")
             started=time.perf_counter()
             try:
                 body=read_body(self, 4*1024*1024)
@@ -110,6 +123,18 @@ def make_server(project,matrix,out,port=8766):
                     if self.path=="/apply-links":
                         save(f"project-revision-{revised['revision']}.json",revised)
                         eventlog.audit("project_revision_saved",action=action,base_sha256=digest(project),result_sha256=digest(revised),revision=revised["revision"],output_written=True)
+                elif self.path=="/apply-sheet-review":
+                    from .corrections import apply, validate_and_export
+                    sheet=data["sheet"]
+                    context=project["sheets"][sheet]["context"]
+                    if not data.get("actions"):
+                        raise ValueError("At least one sheet correction is required")
+                    revised_context,_=apply(context,data)
+                    revised=add_sheet(project,revised_context,replace=True)
+                    validate_and_export(context,data)
+                    save(f"project-revision-{revised['revision']}.json",revised)
+                    result=validate(revised)
+                    eventlog.audit("project_sheet_review_saved",action=action,base_sha256=digest(project),result_sha256=digest(revised),revision=revised["revision"],output_written=True)
                 elif self.path in ("/validate-matrix","/save-matrix"):
                     result=validate_matrix(project,data)
                     if self.path=="/save-matrix":
