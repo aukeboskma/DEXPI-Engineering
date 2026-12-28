@@ -100,7 +100,7 @@ class CorrectionTests(unittest.TestCase):
             out=Path(t)/"editor.html"
             ledger=export_topology(self.c["model"],self.c["port_state_model"],"fictional",Path(t)/"base")
             write_editor(out,self.c,ledger)
-            html=out.read_text()
+            html=out.read_text(encoding="utf-8")
             self.assertIn("DEXPI Engineering",html)
             self.assertNotIn("</script><script>alert(1)",html)
             with self.assertRaises(FileExistsError): write_editor(out,self.c,ledger)
