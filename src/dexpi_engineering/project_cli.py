@@ -23,6 +23,20 @@ def register(sub):
     p.add_argument("project",type=Path);p.add_argument("new_project",type=Path)
     p=sub.add_parser("matrix-compare-snapshot",help="Compare expected command bits with an offline tag snapshot")
     p.add_argument("project",type=Path);p.add_argument("matrix",type=Path);p.add_argument("snapshot",type=Path)
+    p=sub.add_parser("matrix-export-xlsx",help="Export a revision-bound activation workbook")
+    p.add_argument("project",type=Path);p.add_argument("--matrix",type=Path);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("matrix-import-xlsx",help="Import a reviewed activation workbook into a new draft")
+    p.add_argument("project",type=Path);p.add_argument("workbook",type=Path);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("matrix-check-isolation",help="Check explicitly forbidden process connections")
+    p.add_argument("project",type=Path);p.add_argument("matrix",type=Path)
+    p=sub.add_parser("matrix-compare-feedback",help="Compare offline command and independent feedback tags")
+    p.add_argument("project",type=Path);p.add_argument("matrix",type=Path);p.add_argument("snapshot",type=Path)
+    p=sub.add_parser("matrix-replay",help="Replay timestamped JSON or CSV tag samples offline")
+    p.add_argument("project",type=Path);p.add_argument("matrix",type=Path);p.add_argument("history",type=Path)
+    p.add_argument("--medium",required=True)
+    p.add_argument("--start",nargs=3,metavar=("SHEET","ITEM","PORT"),required=True)
+    p.add_argument("--end",nargs=3,metavar=("SHEET","ITEM","PORT"),required=True)
+    p.add_argument("--out",type=Path)
     p=sub.add_parser("matrix-rebind",help="Explicitly migrate a matrix if all referenced drawings are unchanged")
     p.add_argument("project",type=Path);p.add_argument("new_project",type=Path);p.add_argument("matrix",type=Path)
     p.add_argument("--reason",required=True);p.add_argument("--out",type=Path,required=True)
@@ -75,6 +89,32 @@ def run(args):
     elif action=="matrix-compare-snapshot":
         from .observations import compare_snapshot
         data=compare_snapshot(p,project.read(args.matrix),project.read(args.snapshot))
+    elif action=="matrix-export-xlsx":
+        from .workbook import export_workbook
+        data=export_workbook(p,project.read(args.matrix) if args.matrix else None)
+        with args.out.open("xb") as f: f.write(data)
+        eventlog.audit("workbook_exported",action=action,base_sha256=digest(p),output_written=True);return 0
+    elif action=="matrix-import-xlsx":
+        from .workbook import import_workbook, MAX_BYTES
+        if args.workbook.stat().st_size>MAX_BYTES: raise ValueError("Workbook exceeds 2 MiB")
+        data=import_workbook(p,args.workbook.read_bytes())
+        project.write(args.out,data)
+        eventlog.audit("workbook_imported",action=action,base_sha256=digest(p),result_sha256=digest(data),output_written=True);data=validate_matrix(p,data)
+    elif action=="matrix-check-isolation":
+        from .isolation import run_isolation
+        data=run_isolation(p,project.read(args.matrix))
+    elif action=="matrix-compare-feedback":
+        from .feedback import compare_feedback
+        data=compare_feedback(p,project.read(args.matrix),project.read(args.snapshot))
+    elif action=="matrix-replay":
+        from .replay import run_replay, parse_csv, MAX_BYTES
+        m=project.read(args.matrix)
+        if args.history.stat().st_size>MAX_BYTES: raise ValueError("History exceeds 2 MiB")
+        h=parse_csv(m,args.history.read_text(encoding="utf-8-sig")) if args.history.suffix.lower()==".csv" else project.read(args.history)
+        data=run_replay(p,m,h,project.endpoint(*args.start),project.endpoint(*args.end),args.medium)
+        if args.out:
+            project.write(args.out,data)
+            eventlog.audit("replay_report_saved",action=action,base_sha256=digest(p),output_written=True)
     elif action=="matrix-rebind":
         from .revisions import rebind_matrix
         data=rebind_matrix(p,project.read(args.new_project),project.read(args.matrix),args.reason)
@@ -110,4 +150,4 @@ def run(args):
     else:
         raise ValueError("Unsupported project command")
     print(json.dumps(data,ensure_ascii=False,indent=2))
-    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("excluded") or data.get("dexpi_validation") or data.get("project_validation",{}).get("findings") or data.get("found") is False or any(k not in ("match","pass") for k in data.get("counts",{}))) else 0
+    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("excluded") or data.get("dexpi_validation") or data.get("project_validation",{}).get("findings") or data.get("found") is False or any(k not in ("match","pass") for k in data.get("counts",{})) or any(k!="match" for k in data.get("feedback_counts",{})) or any(k!="match" for k in data.get("command_counts",{}))) else 0

@@ -133,6 +133,25 @@ def build_server(project, matrix=None):
             raise ValueError("No activation matrix configured")
         from .route_checks import run_checks
         return run_checks(p,m)
+    @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.check_forbidden_connectivity")
+    def check_forbidden_connectivity() -> dict[str, Any]:
+        """Run explicit forbidden endpoint checks for reviewed simultaneous operating cases. Not a safety assessment."""
+        if m is None:
+            raise ValueError("No activation matrix configured")
+        from .isolation import run_isolation
+        return run_isolation(p,m)
+
+    @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.compare_offline_feedback")
+    def compare_offline_feedback(snapshot: dict) -> dict[str, Any]:
+        """Compare a caller-supplied inert tag snapshot with expected commands and independent state feedback. No PLC access."""
+        if m is None:
+            raise ValueError("No activation matrix configured")
+        if len(snapshot.get("tags",{}))>10000:
+            raise ValueError("Snapshot exceeds 10000 tags")
+        from .feedback import compare_feedback
+        return compare_feedback(p,m,snapshot)
     return server
 
 

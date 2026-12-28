@@ -45,6 +45,9 @@ def rebind_matrix(old,new,matrix,reason):
     if report["old_sha256"]==report["new_sha256"]:
         raise ValueError("Matrix already belongs to this project revision")
     refs={a["sheet"] for seq in matrix["sequences"] for step in seq["steps"] for a in step["activations"]}
+    refs.update(m["sheet"] for m in matrix.get("feedback_mappings",[]))
+    for rule in matrix.get("isolation_checks",[]):
+        refs.update((rule["start"]["sheet"],rule["end"]["sheet"]))
     old_links={l["id"]:l for l in old["links"]};new_links={l["id"]:l for l in new["links"]}
     for check in matrix.get("route_checks",[]):
         refs.update((check["start"]["sheet"],check["end"]["sheet"]))

@@ -7,7 +7,7 @@ name = "dexpi-engineering"
 version = "0.5.0"
 description = "Review-first DXF P&ID extraction and DEXPI inventory export"
 requires-python = ">=3.12"
-dependencies = ["ezdxf==1.4.5", "networkx>=3.2,<4"]
+dependencies = ["ezdxf==1.4.5", "networkx>=3.2,<4", "openpyxl==3.1.5", "defusedxml==0.7.1"]
 
 [project.optional-dependencies]
 dexpi = ["pydexpi==2.3.0"]
