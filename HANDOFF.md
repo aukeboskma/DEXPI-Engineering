@@ -15,6 +15,12 @@ Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
 
+## Import tuning
+
+The two optional DXF recognition keys are documented in README. Older releases
+ignore these keys. Test with fictional fixtures and keep private rules external.
+Review proposed crossing joins and unresolved tags before downstream use.
+
 ## Equipment and port media
 
 Choose Tank for large block references. Set each port medium from the configured

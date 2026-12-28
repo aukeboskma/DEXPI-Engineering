@@ -33,6 +33,9 @@ def load_rules(path):
     tol = rules["snap_tolerance"]
     if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0:
         raise ValueError("snap_tolerance must be finite and positive")
+    gap = rules.get("crossing_gap_length", 0)
+    if type(gap) not in (int,float) or not math.isfinite(gap) or gap < 0 or (gap and gap <= 2*tol):
+        raise ValueError("Crossing gap must be zero or larger than twice the snap tolerance")
     layers = rules["pipe_layers"]
     if not isinstance(layers, dict) or not layers or any(not isinstance(v, str) or not v for v in layers.values()):
         raise ValueError("pipe_layers must map layer names to nonempty network groups")
@@ -83,6 +86,10 @@ def load_rules(path):
             if not isinstance(offset, list) or len(offset) != 2 or not all(
                     type(v) in (float, int) and math.isfinite(v) for v in offset):
                 raise ValueError(f"{name}: invalid part offset")
+        if type(rule.get("endpoint_ports_only",False)) is not bool:
+            raise ValueError("endpoint_ports_only must be boolean")
+        if rule.get("endpoint_ports_only") and (states or CLASSES[rule["class"]] not in ("equipment","component")):
+            raise ValueError("Endpoint-only ports require equipment or valves without state groups")
         media = rule.get("port_media", {})
         if not isinstance(media, dict) or any(k not in ports or not isinstance(v, str) or not v.strip() for k,v in media.items()):
             raise ValueError(f"{name}: invalid port_media")
@@ -293,7 +300,27 @@ def extract(path, rules_path):
     for tag, objs in tag_groups.items():
         if len(objs) > 1:
             issue("duplicate_tag", [o["handle"] for o in objs], tag, "blocking")
-    _link(result, tol, issue)
+    # Some symbol families use only a subset of possible nozzles per instance.
+    ends = sorted((xy[0],xy) for pipe in result["pipes"]
+                  for xy in (pipe["vertices"][0],pipe["vertices"][-1]))
+    def touches_end(port):
+        x,y = port["point"]
+        start = bisect_left(ends,(x-tol,))
+        for i in range(start,len(ends)):
+            if ends[i][0] > x+tol:
+                break
+            if math.dist((x,y),ends[i][1]) <= tol:
+                return True
+        return False
+    for obj in result["objects"]:
+        if blocks[obj["block"].casefold()].get("endpoint_ports_only"):
+            obj["ports"] = [p for p in obj["ports"] if touches_end(p)]
+            if not obj["ports"]:
+                issue("no_matching_ports",[obj["handle"]],"No pipe ends at configured positions")
+    gap = rules.get("crossing_gap_length",0)
+    inserts = [list(e.ocs().to_wcs(e.dxf.insert))[:2] for e in entities
+               if gap and e.dxftype()=="INSERT" and e.dxf.layer.casefold() not in ignored]
+    _link(result, tol, issue, gap, inserts)
     result["summary"] = {
         "objects": len(result["objects"]), "tagged_objects": sum(o["tag"] is not None for o in result["objects"]),
         "pipes": len(result["pipes"]), "candidate_links": len(result["links"]),
@@ -302,8 +329,8 @@ def extract(path, rules_path):
     return result
 
 
-def _link(result, tol, issue):
-    """Only mutually unique endpoint matches. Never infer a T or crossing.
+def _link(result, tol, issue, gap=0, inserts=()):
+    """Only mutually unique matches. Never connect intersecting lines to one another.
     Pipe geometry is a path. No assumption of internal continuity inside equipment.
     """
     pts = {}
@@ -363,6 +390,9 @@ def _link(result, tol, issue):
             blocked.update([eid, *near])
             issue("ambiguous_endpoint", [pts[eid][1], *(pts[n][1] for n in near)],
                   f"{eid}: multiple candidates {near}", "blocking")
+    if gap:
+        from .crossing_gaps import bridge
+        bridge(result, pts, candidates, blocked, gap, tol, inserts, issue)
     for eid, near in sorted(candidates.items()):
         if eid in blocked:
             continue
