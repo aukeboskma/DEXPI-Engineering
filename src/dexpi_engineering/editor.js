@@ -115,6 +115,7 @@ function render(){
   if(active?.xy){const branchTargets=D.edges.filter(e=>e.medium===active.medium&&e.editable&&e.points.length>1).map(e=>{const n=nearest(e.points,active.xy);return n?{kind:'pipe',id:e.id,segment:n.segment,t:n.t}:null}).filter(Boolean);const candidates=[...D.ports.map(p=>({kind:'port',item:p.item,port:p.port})),...D.opens.map(o=>({kind:'open',id:o.id})),...branchTargets].filter(allowed).sort((a,b)=>dist(active.xy,targetPoint(a))-dist(active.xy,targetPoint(b))).slice(0,8);
   if(candidates.length)$('candidates').append(element('p','Nearest compatible targets (distance only, not verified):'));else $('candidates').append(element('p','No compatible nearby targets are available. Inspect the drawing or record the end as intentional.'));
   for(const t of candidates){const b=element('button',targetLabel(t)+' · '+dist(active.xy,targetPoint(t)).toFixed(1));b.className='candidate'+(JSON.stringify(t)===JSON.stringify(target)?' selected':'');b.onclick=()=>pick(t);$('candidates').append(b)}}
+  $('bridge').disabled=!!active;
   $('undo-waypoint').disabled=$('clear-route').disabled=!route.length;
   $('history').replaceChildren();for(const a of actions){const d=element('div',a.source+' → '+(a.kind==='intentional'?'Intentionally open':targetLabel(a.target)));d.className='finding';$('history').append(d)}
   if(!D.session) $('validation').textContent=actions.length?'Local proposal checks passed for '+actions.length+' action(s). Strict DEXPI validation is still required.':'No proposals yet. Export and run the Python validator for strict DEXPI verification.';
@@ -122,6 +123,38 @@ function render(){
   update();
   if(D.session) automaticValidation();
 }
+// Join opposing ends only. A perpendicular crossing is not a junction.
+function facing(a,b){
+  const pts=byEdge.get(a.edge).points;
+  const inner=a.side==='from'?pts[1]:pts.at(-2);
+  return [0,1].some(i=>Math.abs(inner[1-i]-a.xy[1-i])<1e-6 &&
+    Math.abs(b.xy[1-i]-a.xy[1-i])<1e-6 &&
+    (a.xy[i]-inner[i])*(b.xy[i]-a.xy[i])>0);
+}
+$('bridge').onclick=()=>{
+  const max=$('gap').valueAsNumber, medium=$('medium').value;
+  if(!Number.isFinite(max)||max<=0)return message('Enter a positive gap length.');
+  const ends=D.opens.filter(o=>o.editable&&!o.intentional&&o.medium&&
+    !['unknown','signal'].includes(o.medium)&&(!medium||medium===o.medium));
+  const matches=new Map();
+  for(const a of ends){
+    const choices=ends.filter(b=>a.edge!==b.edge&&a.medium===b.medium&&
+      dist(a.xy,b.xy)<=max&&facing(a,b)&&facing(b,a));
+    if(choices.length===1)matches.set(a,choices[0]);
+  }
+  let added=0;
+  for(const [a,b] of matches){
+    if(matches.get(b)!==a||a.id>=b.id)continue;
+    const length=dist(a.xy,b.xy);
+    const between=p=>p&&dist(a.xy,p)+dist(p,b.xy)<=length+1e-6;
+    if(D.ports.some(p=>between(p.xy))||D.opens.some(o=>o!==a&&o!==b&&between(o.xy)))continue;
+    const join={id:'gap-'+Date.now()+'-'+(++counter),kind:'connect',source:a.id,
+      target:{kind:'open',id:b.id},waypoints:[],note:'Proposed aligned gap join'};
+    try{check([...actions,join])}catch{continue}
+    actions.push(join);added++;
+  }
+  render();message(added+' gap proposal(s) added. Review before applying. Undo removes one at a time.');
+};
 function add(kind){try{const a={id:'review-'+Date.now()+'-'+(++counter),kind,source:active.id,note:$('note').value};if(kind==='connect'){a.target=target;a.waypoints=route.slice()}check([...actions,a]);actions.push(a);active=null;target=null;route=[];render();message('Added. Select another end or save proposals.')}catch(e){message(e.message)}}
 $('connect').onclick=()=>add('connect');$('intentional').onclick=()=>add('intentional');
 $('undo').onclick=()=>{actions.pop();render();message('Last action removed.')};
