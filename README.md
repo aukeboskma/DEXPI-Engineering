@@ -146,6 +146,20 @@ dexpi-engineering project-route multi-drawing-demo/project.json --medium product
 
 Repeat `--step SEQUENCE NUMBER` for multiple sequences. The browser currently selects one step at a time. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it. Use `matrix-rebind old-project.json new-project.json old-matrix.json --reason "Reviewed unchanged drawings" --out revised-matrix.json` only when every referenced drawing hash is unchanged. The new copy records the migration and flags routes for re-review. If a referenced drawing changed, manual matrix review is required.
 
+### Compare expected commands with an offline snapshot
+
+External step and command tags are optional labels. A snapshot can be supplied manually or exported from another system; no connector is included. Example fictional snapshot:
+
+```json
+{
+  "format": "dexpi-tag-snapshot",
+  "schema_version": 1,
+  "tags": {"Demo.Step": 20, "Demo.ValveCommand": true}
+}
+```
+
+With matching external tag mappings in the matrix, run `dexpi-engineering matrix-compare-snapshot project.json matrix.json snapshot.json`. The report distinguishes matching and mismatching command bits, missing tags, invalid types, unknown steps and unevaluated conditions. It does not interpret a command bit as physical equipment feedback or actual flow.
+
 ## 7. Local AI / MCP
 
 ![Read-only MCP architecture illustration](docs/images/mcp-architecture.png)

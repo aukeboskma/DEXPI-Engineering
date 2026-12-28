@@ -239,3 +239,22 @@ class RevisionTests(unittest.TestCase):
         r=compare(old,new)["sheet_details"][0]
         self.assertEqual(r["objects"]["changed"],["VALVE"])
         self.assertEqual(r["connections"]["changed"],["A"])
+
+class ObservationTests(unittest.TestCase):
+    def test_compare_command_snapshot(self):
+        from dexpi_engineering.observations import compare_snapshot, FORMAT
+        p=linked(True);m=matrix(p)
+        m["sequences"][0]["steps"][0]["activations"][0]["command_tag"]="Demo.ValveCommand"
+        s={"format":FORMAT,"schema_version":1,"tags":{"Simulation.Step":20,"Demo.ValveCommand":True}}
+        self.assertEqual(compare_snapshot(p,m,s)["counts"],{"match":1})
+        s["tags"]["Demo.ValveCommand"]=False
+        self.assertEqual(compare_snapshot(p,m,s)["counts"],{"mismatch":1})
+        s["tags"]["Demo.ValveCommand"]=1
+        self.assertEqual(compare_snapshot(p,m,s)["counts"],{"invalid_command_type":1})
+    def test_unknown_step_and_conditional(self):
+        from dexpi_engineering.observations import compare_snapshot, FORMAT
+        p=linked(True);m=matrix(p,conditional=True)
+        s={"format":FORMAT,"schema_version":1,"tags":{"Simulation.Step":20}}
+        self.assertEqual(compare_snapshot(p,m,s)["counts"],{"conditional_not_evaluated":1})
+        s["tags"]["Simulation.Step"]=99
+        self.assertEqual(compare_snapshot(p,m,s)["findings"][0]["code"],"unknown_step_value")
