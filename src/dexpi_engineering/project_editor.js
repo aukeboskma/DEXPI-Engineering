@@ -477,3 +477,5 @@ function renderFindings(){
 }
 renderFindings();
 fillSelects();renderLinks();renderMatrix();routePorts();renderFeedback();renderIsolation();replayPorts();
+
+if(location.hash==='#cad' && !$('open-cad').disabled) $('open-cad').click();

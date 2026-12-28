@@ -34,6 +34,20 @@ def make_drawing(path, number, before=None, after=None):
 
 
 class FolderImportTests(unittest.TestCase):
+    def test_preview_before_recognition(self):
+        from dexpi_engineering.import_wizard import preview_drawing
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"drawing.dxf"
+            make_drawing(path,1)
+            doc = ezdxf.readfile(path)
+            doc.modelspace().add_text("Preview label")
+            doc.saveas(path)
+            target = path.with_suffix(".html")
+            preview_drawing(path, dict(TEMPLATE, blocks={}, pipe_layers={}), target)
+            page = target.read_text(encoding="utf-8")
+            self.assertIn("VALVE", page)
+            self.assertIn("Preview label", page)
+
     def test_rotated_compound_valve(self):
         from dexpi_engineering.extract import extract
         from dexpi_engineering.dxf_import import to_context
