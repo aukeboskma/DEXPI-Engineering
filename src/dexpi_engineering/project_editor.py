@@ -1,5 +1,7 @@
 """Offline and loopback-only browser review of multi-sheet drafts."""
 import json
+import base64
+import binascii
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import secrets
@@ -91,7 +93,7 @@ def make_server(project,matrix,out,port=8766):
             if not self.host() or not secrets.compare_digest(self.headers.get("X-Review-Token",""),token):
                 eventlog.emit("local_request_refused","WARNING",status_code=403)
                 self.reply(403,{"error":"Invalid session"});return
-            action={p:p[1:] for p in ("/validate-links","/apply-links","/validate-matrix","/save-matrix","/route","/route-checks","/logs")}.get(self.path,"unknown")
+            action={p:p[1:] for p in ("/validate-links","/apply-links","/validate-matrix","/save-matrix","/route","/route-checks","/logs","/workbook-import","/workbook-export","/isolation-checks","/feedback-compare","/replay")}.get(self.path,"unknown")
             started=time.perf_counter()
             try:
                 size=int(self.headers.get("Content-Length","0"))
@@ -115,13 +117,33 @@ def make_server(project,matrix,out,port=8766):
                     result=find_route(project,data["start"],data["end"],data["medium"],data.get("matrix"),data.get("selected"))
                 elif self.path=="/route-checks":
                     result=run_checks(project,data)
+                elif self.path=="/workbook-import":
+                    from .workbook import import_workbook
+                    try:
+                        raw=base64.b64decode(data["workbook"],validate=True)
+                    except (ValueError,binascii.Error) as exc:
+                        raise ValueError("Invalid workbook encoding") from exc
+                    result={"matrix":import_workbook(project,raw)}
+                elif self.path=="/workbook-export":
+                    from .workbook import export_workbook
+                    result={"workbook":base64.b64encode(export_workbook(project,data)).decode("ascii")}
+                elif self.path=="/isolation-checks":
+                    from .isolation import run_isolation
+                    result=run_isolation(project,data)
+                elif self.path=="/feedback-compare":
+                    from .feedback import compare_feedback
+                    result=compare_feedback(project,data["matrix"],data["snapshot"])
+                elif self.path=="/replay":
+                    from .replay import parse_csv, run_replay
+                    history=parse_csv(data["matrix"],data["csv"]) if "csv" in data else data["history"]
+                    result=run_replay(project,data["matrix"],history,data["start"],data["end"],data["medium"])
                 elif self.path=="/logs":
                     result=eventlog.read_events(data.get("kind","technical"),data.get("level"),data.get("limit",200))
                 else:
                     self.reply(404,{"error":"Not found"});return
                 if action!="logs":
                     counts=result.get("counts",{})
-                    level="WARNING" if result.get("found") is False or counts.get("fail") or counts.get("indeterminate") else "INFO"
+                    level="WARNING" if result.get("found") is False or counts.get("fail") or counts.get("indeterminate") or counts.get("mismatch") or any(k!="match" for k in result.get("feedback_counts",{})) else "INFO"
                     eventlog.emit("local_operation_completed",level,action=action,duration_ms=round((time.perf_counter()-started)*1000,3),found=result.get("found"),cases=result.get("cases"),status_code=200)
                 self.reply(200,{"result":result})
             except Exception as exc:

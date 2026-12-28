@@ -14,7 +14,7 @@ const data={report:{project_id:'FICTIONAL',revision:1,sha256:'demo',sheets:2,ite
 function setup(session=false){
   const payload={...data,...(session?{session:{token:'test-token'}}:{})};
   const page=fs.readFileSync(dir+'project_editor.html','utf8').replace('__DATA__',JSON.stringify(payload)).replace('__SCRIPT__',fs.readFileSync(dir+'project_editor.js','utf8'));
-  const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,opt)=>{requests.push({path,body:JSON.parse(opt.body)});return {ok:true,json:async()=>({result:path==='/route'?{found:true,path:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],route_edges:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b},{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}],routes:[[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],[{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}]],route_count:2,route_list_complete:true,has_alternatives:true,reachable_outside_route:[{kind:'pipe',sheet:'A',id:'SIDE',from:a,to:b}],warnings:[]}:path==='/logs'?{records:[{timestamp:'2026-01-01T00:00:00Z',level:'ERROR',event:'fictional_error',action:'route'}]}:path==='/route-checks'?{cases:1,counts:{pass:1},results:[]}:{revision:2,links:1,sequences:1,steps:1}})}}}});
+  const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,opt)=>{requests.push({path,body:JSON.parse(opt.body)});return {ok:true,json:async()=>({result:path==='/route'?{found:true,path:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],route_edges:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b},{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}],routes:[[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],[{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}]],route_count:2,route_list_complete:true,has_alternatives:true,reachable_outside_route:[{kind:'pipe',sheet:'A',id:'SIDE',from:a,to:b}],warnings:[]}:path==='/logs'?{records:[{timestamp:'2026-01-01T00:00:00Z',level:'ERROR',event:'fictional_error',action:'route'}]}:path==='/route-checks'?{cases:1,counts:{pass:1},results:[]}:path==='/isolation-checks'?{cases:1,counts:{fail:1},results:[]}:path==='/replay'?{samples:2,counts:{match:1,mismatch:1},frames:[{timestamp:'2026-01-01T00:00:00Z',selected_steps:[],route_status:'match',feedback:[],expected_route:{found:true,route_edges:[{kind:'pipe',sheet:'A',id:'A1'}],warnings:[]},feedback_route:{found:false,route_edges:[],warnings:[]}},{timestamp:'2026-01-01T00:00:01Z',selected_steps:[],route_status:'mismatch',feedback:[],expected_route:{found:true,route_edges:[{kind:'pipe',sheet:'A',id:'A2'}],warnings:[]},feedback_route:{found:false,route_edges:[],warnings:[]}}]}:{revision:2,links:1,sequences:1,steps:1}})}}}});
   const d=dom.window.document;return {q:s=>d.querySelector(s),d,requests,close:()=>dom.window.close()}
 }
 test('candidate review, reason required, undo, local save',async()=>{
@@ -67,8 +67,44 @@ test('route-check authoring and log viewer',async()=>{
   q('#step-number').value='20';q('#step-name').value='Transfer';q('#add-step').click();
   q('#show-route').click();q('#route-end').selectedIndex=1;q('#check-name').value='Transfer paths';q('#add-check').click();
   q('#leg-name').value='Leg 1';q('#check-edges').options[0].selected=true;q('#add-leg').click();
-  q('#case-id').value='20';q('#case-legs').options[0].selected=true;q('#add-case').click();
+  q('#case-id').value='20';q('#case-step').options[0].selected=true;q('#case-legs').options[0].selected=true;q('#add-case').click();
   await q('#run-checks').onclick();const r=requests.find(x=>x.path==='/route-checks');assert.equal(r.body.route_checks[0].legs[0].name,'Leg 1');assert.equal(r.body.route_checks[0].cases[0].selected_steps[0].step,20);
   q('#show-logs').click();await q('#refresh-logs').onclick();assert.match(q('#log-table').textContent,/fictional_error/);
+ }finally{close()}
+});
+test('simultaneous sequence route and forbidden case selection',async()=>{
+ const {q,d,requests,close}=setup(true);
+ try{
+  q('#show-matrix').click();
+  for(const [id,n] of [['PROD',10],['CLEAN',20]]){
+   q('#sequence-id').value=id;q('#sequence-name').value=id;q('#add-sequence').click();
+   q('#step-number').value=String(n);q('#step-name').value='Transfer';q('#add-step').click();
+  }
+  q('#show-route').click();
+  for(const o of q('#route-step').options)o.selected=true;
+  await q('#trace').onclick();
+  assert.equal(requests.find(r=>r.path==='/route').body.selected.length,2);
+  q('#isolation-name').value='Product and CIP';q('#isolation-end').selectedIndex=1;
+  for(const o of q('#isolation-step').options)o.selected=true;
+  q('#add-isolation').click();await q('#run-isolation').onclick();
+  const r=requests.find(r=>r.path==='/isolation-checks');
+  assert.equal(r.body.isolation_checks[0].cases[0].selected_steps.length,2);
+  assert.match(q('#isolation-results').textContent,/fail/);
+ }finally{close()}
+});
+test('independent feedback mapping and history timeline switches coverage',async()=>{
+ const {q,d,requests,close}=setup(true);
+ try{
+  q('#show-matrix').click();const fields=[...d.querySelectorAll('#feedback-fields input')];
+  for(const i of fields)i.value='Demo.Feedback.'+i.dataset.state;
+  q('#save-feedback').click();assert.match(q('#feedback-list').textContent,/Demo.Feedback.open/);
+  q('#show-replay').click();q('#replay-end').selectedIndex=1;
+  q('#import-history').click();Object.defineProperty(q('#history-file'),'files',{value:[{name:'history.csv',size:50,text:async()=> 'timestamp,Demo.Feedback.open'}],configurable:true});
+  await q('#history-file').onchange();assert.equal(requests.at(-1).path,'/replay');
+  assert.equal(requests.at(-1).body.matrix.feedback_mappings[0].states.open,'Demo.Feedback.open');
+  assert.match(q('#frame-status').textContent,/1 \/ 2/);assert.equal(d.querySelectorAll('#replay-drawings .highlight').length,1);
+  q('#next-frame').click();assert.match(q('#frame-status').textContent,/MISMATCH/);
+  q('#replay-mode').value='feedback_route';q('#replay-mode').onchange();
+  assert.equal(d.querySelectorAll('#replay-drawings .highlight').length,0);
  }finally{close()}
 });
