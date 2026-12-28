@@ -141,7 +141,7 @@ def make_server(project,matrix,out,port=8766):
                         save(f"matrix-revision-{project['revision']}.json",data)
                         eventlog.audit("matrix_saved",action=action,base_sha256=digest(project),result_sha256=digest(data),revision=project["revision"],output_written=True)
                 elif self.path=="/route":
-                    result=find_route(project,data["start"],data["end"],data["medium"],data.get("matrix"),data.get("selected"))
+                    result=find_route(project,data["start"],data["end"],data["medium"],data.get("matrix"),data.get("selected"),end_medium=data.get("end_medium"))
                 elif self.path=="/route-checks":
                     result=run_checks(project,data)
                 elif self.path=="/workbook-import":

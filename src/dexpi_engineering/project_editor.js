@@ -86,7 +86,20 @@ function localPoint(x,y){
   if(!det)throw Error('Invalid block transform');
   return [(d*(x-ox)-c*(y-oy))/det,(a*(y-oy)-b*(x-ox))/det];
 }
+function symbolControls(){
+  const tank=$('valve-kind').value==='Tank';
+  $('add-part').hidden=tank;
+  $('state-controls').hidden=tank;
+}
+$('valve-kind').onchange=()=>{
+  if($('valve-kind').value==='Tank'&&(rule.parts.length||Object.keys(rule.states).length)){
+    $('valve-kind').value=rule.class;
+    $('symbol-status').textContent='Remove valve parts and states before switching to Tank.';
+  }
+  symbolControls();
+};
 function showSymbol(){
+  symbolControls();
   const [x,y,a,b,c,d]=drawing.frames[anchor];
   const overlay=V('g',{'pointer-events':'none'});
   canvas.querySelector('g')?.remove();
@@ -107,6 +120,20 @@ function showSymbol(){
       delete rule.port_media?.[name];
       rule.states={};
     });
+    const media=E('select');
+    media.setAttribute('aria-label','Medium for '+name);
+    option(media,'','Infer from pipe');
+    const current=rule.port_media?.[name];
+    for(const value of new Set([...Object.values(library().pipe_layers||{}),current])){
+      if(value)option(media,value,value);
+    }
+    media.value=current||'';
+    media.onchange=()=>{
+      rule.port_media??={};
+      if(media.value)Object.defineProperty(rule.port_media,name,{value:media.value,enumerable:true,configurable:true});
+      else delete rule.port_media[name];
+    };
+    $('ports').append(media);
     overlay.append(V('circle',{cx,cy,r:view[2]/100,fill:'#007b65'}));
     const label=V('text',{x:cx,y:cy,'font-size':view[2]/40,fill:'#005842'});
     label.textContent=name;overlay.append(label);
@@ -128,15 +155,15 @@ $('design').onclick=()=>{
   const name=drawing.labels[anchor][1];
   const blocks=library().blocks,key=ruleKey();
   const existing=Object.hasOwn(blocks,key)?blocks[key]:null;
-  if(existing&&!['OperatedValve','ButterflyValve'].includes(existing.class)){
-    $('cad-info').textContent='This block already has a non-valve rule.';anchor=null;return;
+  if(existing&&!['OperatedValve','ButterflyValve','Tank'].includes(existing.class)){
+    $('cad-info').textContent='This block already has an unsupported symbol rule.';anchor=null;return;
   }
   rule=structuredClone(existing||{class:'OperatedValve',ports:{}});
   rule.parts??=[];rule.states??={};
   $('symbol-name').textContent=name;
   $('valve-kind').value=rule.class;
   $('symbol').hidden=false;$('design').hidden=true;
-  $('symbol-status').textContent='Add blocks or place ports, then define each state.';
+  $('symbol-status').textContent='Place ports and select their media. For valves, define each state.';
   showSymbol();
 };
 $('finish-design').onclick=finishDesign;
@@ -353,7 +380,11 @@ function selectedSteps(id){
   const values=[...$(id).selectedOptions].map(o=>JSON.parse(o.value));if(new Set(values.map(v=>v.sequence)).size!==values.length)throw Error('Select at most one step per sequence.');return values;
 }
 function renderRouteOptions(){for(const id of ['route-step','isolation-step'])stepOptions(id)}
-function routePorts(){for(const id of ['route-start','route-end']){const sel=$(id),old=sel.value;sel.replaceChildren();for(const p of ports.filter(p=>p.medium===$('route-medium').value))option(sel,key(p),label(p));if([...sel.options].some(o=>o.value===old))sel.value=old}renderRouteOptions()}
+function routePorts(){
+  const endMedium=$('end-medium').value;
+  $('add-check').disabled=!!endMedium;
+  $('select-coverage').disabled=!!endMedium;
+  for(const id of ['route-start','route-end']){const sel=$(id),old=sel.value;sel.replaceChildren();for(const p of ports.filter(p=>p.medium===((id==='route-end'&&endMedium)||$('route-medium').value)))option(sel,key(p),label(p));if([...sel.options].some(o=>o.value===old))sel.value=old}renderRouteOptions()}
 let lastRoute=null,checkIndex=0,lastLogs=null,routeEpoch=0;
 function invalidateRoute(){routeEpoch++;lastRoute=null;$('route-result').textContent='Trace the current selection to calculate coverage.';$('route-result').className='notice';$('route-path').replaceChildren();$('route-variant').replaceChildren();option($('route-variant'),'','All available routes');if(!$('route-page').hidden){overview(D.links,'route-overview',new Set());drawSheets($('route-drawings'),D.links)}}
 
@@ -382,7 +413,7 @@ function paintRoute(){
   for(const w of r.warnings||[])$('route-path').append(E('p',w.code+' · '+w.sheet+' / '+w.item));
 }
 $('route-variant').onchange=paintRoute;$('show-outside').onchange=paintRoute;
-$('trace').onclick=async()=>{if(!D.session){status('Start serve-project to calculate routes.');return}try{const start=ports.find(p=>key(p)===$('route-start').value),end=ports.find(p=>key(p)===$('route-end').value),steps=selectedSteps('route-step');const epoch=++routeEpoch;const r=await request('/route',{start:ref(start),end:ref(end),medium:$('route-medium').value,matrix:steps.length?matrix:null,selected:steps});if(epoch===routeEpoch)showRoute(r)}catch(e){status(e.message)}};
+$('trace').onclick=async()=>{if(!D.session){status('Start serve-project to calculate routes.');return}try{const start=ports.find(p=>key(p)===$('route-start').value),end=ports.find(p=>key(p)===$('route-end').value),steps=selectedSteps('route-step');const epoch=++routeEpoch;const r=await request('/route',{start:ref(start),end:ref(end),medium:$('route-medium').value,end_medium:$('end-medium').value||undefined,matrix:steps.length?matrix:null,selected:steps});if(epoch===routeEpoch)showRoute(r)}catch(e){status(e.message)}};
 
 function edgeRef(e){return e.kind==='pipe'?{kind:'pipe',sheet:e.sheet,id:e.id}:{kind:'offpage',id:e.id}}
 function edgeKey(e){return JSON.stringify(e.kind==='pipe'?['pipe',e.sheet,e.id]:['offpage',e.id])}
@@ -470,6 +501,8 @@ $('refresh-logs').onclick=async()=>{if(!D.session){status('Start serve-project t
 $('export-logs').onclick=()=>{if(lastLogs)download('dexpi-logs.json',lastLogs);else status('Refresh logs first.')};
 $('export-logs-csv').onclick=()=>{if(!lastLogs){status('Refresh logs first.');return}const fields=[...new Set(lastLogs.records.flatMap(Object.keys))],esc=v=>'"'+String(v??'').replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';const csv=[fields.join(','),...lastLogs.records.map(r=>fields.map(k=>esc(r[k])).join(','))].join('\n');const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=E('a');a.href=u;a.download='dexpi-logs.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
+for(const m of colors.keys())if(!['signal','unknown'].includes(m))option($('end-medium'),m,'End: '+m);
+$('end-medium').onchange=()=>{routePorts();invalidateRoute()};
 for(const m of colors.keys())if(m!=='signal')option($('route-medium'),m,m);$('route-medium').onchange=()=>{routePorts();invalidateRoute()};for(const id of ['route-start','route-end','route-step'])$(id).onchange=invalidateRoute;
 for(const kind of ['links','matrix'])$('import-'+kind).onclick=()=>{importKind=kind;$('file').click()};
 $('file').onchange=async()=>{try{const p=JSON.parse(await $('file').files[0].text());if(importKind==='links'){if(p.format!==D.patch_format||p.schema_version!==1||p.base_sha256!==D.report.sha256||!Array.isArray(p.actions))throw Error('Proposal does not match project revision.');checkLinks(p.actions);actions=p.actions;renderLinks()}else if(importKind==='sheet'){if(savedProject||actions.length)throw Error('Reopen the project before applying a sheet proposal.');if(!window.confirm('Apply this drawing proposal to a fresh project revision? Existing matrices require review.'))return;const r=await request('/apply-sheet-review',p);savedProject=true;$('apply-links').disabled=true;$('import-sheet-review').disabled=true;status('Project revision '+r.revision+' saved. Reopen it before further review.');return}else{checkMatrix(p);matrix=p;seqIndex=0;editMatrix()}status('Imported '+importKind+' successfully.')}catch(e){status(e.message)}finally{$('file').value=''}};
