@@ -83,11 +83,24 @@ def show_wizard(root, output_parent, on_project):
             b=ttk.Button(form,text="Browse…",command=command)
             b.grid(row=i,column=2)
             controls.append(b)
-    ttk.Label(win,text="Recognition rules · edit layer names, block names, ports and off-page attributes to match your CAD standard.",
+    ttk.Label(win,text="Recognition rules · load a library or edit its models.",
               padding=(12,0)).grid(row=1,column=0,sticky="w")
     rules=tk.Text(win,height=10,wrap="none",font=("Consolas",10))
     rules.grid(row=2,column=0,sticky="ew",padx=12,pady=5)
     rules.insert("1.0",json.dumps(TEMPLATE,indent=2))
+    def model_editor():
+        from .model_editor import show_models
+        def accept_models(config):
+            rules.delete("1.0","end")
+            rules.insert("1.0",json.dumps(config,indent=2,ensure_ascii=False))
+            status.set("Models updated. Preview or import to apply the new rules.")
+        try:
+            show_models(win,json.loads(rules.get("1.0","end-1c")),accept_models)
+        except Exception as exc:
+            messagebox.showerror("Model Editor",str(exc),parent=win)
+    models=ttk.Button(win,text="Model Editor…",command=model_editor)
+    models.grid(row=1,column=0,sticky="e",padx=12)
+    controls.append(models)
     table_frame=ttk.Frame(win,padding=(12,4))
     table_frame.grid(row=3,column=0,sticky="nsew")
     table_frame.columnconfigure(0,weight=1);table_frame.rowconfigure(0,weight=1)

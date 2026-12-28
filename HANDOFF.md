@@ -15,6 +15,15 @@ Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
 
+## Model Editor
+
+Open Import DXF folder > Model Editor without selecting a drawing. Load rules
+first for a custom library. Copy a model under a CAD block name, edit local
+port coordinates, media and valve groups, then Update diagram. Save library as
+writes a local JSON file. Apply to wizard updates the pending import. Reimport
+to rebuild the model. The diagram shows local ports, not exact CAD geometry.
+Use Symbol Designer to place ports on actual CAD blocks including pumps.
+
 ## Import tuning
 
 The two optional DXF recognition keys are documented in README. Older releases
