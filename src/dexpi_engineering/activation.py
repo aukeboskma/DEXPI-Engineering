@@ -53,9 +53,14 @@ def validate_matrix(project, matrix):
                     text(a["condition"],"condition",4000)
                 if a.get("command_tag") is not None:
                     text(a["command_tag"],"external command tag")
+    from .feedback import validate_feedback
+    validate_feedback(project,matrix)
     from .route_checks import validate_specs
     validate_specs(project,matrix)
-    return {"status":"draft","route_checks":len(matrix.get("route_checks",[])),"sequences":len(sequences),"steps":sum(len(s["steps"]) for s in matrix["sequences"])}
+    from .isolation import validate_isolation
+    validate_isolation(project,matrix)
+    return {"status":"draft","route_checks":len(matrix.get("route_checks",[])),"isolation_checks":len(matrix.get("isolation_checks",[])),
+            "feedback_mappings":len(matrix.get("feedback_mappings",[])),"sequences":len(sequences),"steps":sum(len(s["steps"]) for s in matrix["sequences"])}
 
 
 def selections(project, matrix, selected):

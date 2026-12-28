@@ -1,4 +1,4 @@
-# DEXPI Engineering — 0.5.0
+# DEXPI Engineering — 0.6.0
 
 A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, review missing connections in a browser, connect drawings into a revisioned project, define activation matrices, trace expected routes, and expose read-only context through MCP.
 
@@ -113,7 +113,7 @@ python examples/multi-drawing/generate.py multi-drawing-demo
 dexpi-engineering serve-project multi-drawing-demo/project.json --matrix multi-drawing-demo/matrix.json --out demo-reviewed
 ```
 
-Open `http://127.0.0.1:8766/`. The workspace contains connection review, activation matrix, route viewer with expected route checks, and system logs. The drawings show source connection geometry and named port markers (not a native DEXPI graphic or a full CAD rendering).
+Open `http://127.0.0.1:8766/`. The workspace contains connection review, activation matrix, route viewer with expected route and forbidden-connection checks, independent feedback/history replay, and system logs. The drawings show source connection geometry and named port markers (not a native DEXPI graphic or a full CAD rendering).
 
 To create a project from your own previously bridged contexts:
 
@@ -144,7 +144,7 @@ dexpi-engineering matrix-validate project-revision-2.json matrix.json
 dexpi-engineering project-route multi-drawing-demo/project.json --medium product --start A SOURCE P --end B DESTINATION P --matrix multi-drawing-demo/matrix.json --step TRANSFER 20
 ```
 
-Repeat `--step SEQUENCE NUMBER` for multiple sequences. The browser currently selects one step at a time. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it. Use `matrix-rebind old-project.json new-project.json old-matrix.json --reason "Reviewed unchanged drawings" --out revised-matrix.json` only when every referenced drawing hash is unchanged. The new copy records the migration and flags routes for re-review. If a referenced drawing changed, manual matrix review is required.
+Repeat `--step SEQUENCE NUMBER` for multiple sequences. In the browser, select multiple steps (one per sequence) in the route and case multi-selects. No selection means structural-only tracing. Active objects are marked blue. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it. Use `matrix-rebind old-project.json new-project.json old-matrix.json --reason "Reviewed unchanged drawings" --out revised-matrix.json` only when every referenced drawing hash is unchanged. The new copy records the migration and flags routes for re-review. If a referenced drawing changed, manual matrix review is required.
 
 ### Parallel legs, rings and expected route checks
 
@@ -161,7 +161,7 @@ dexpi-engineering --log-dir demo-logs matrix-check-routes examples/parallel-rout
 
 In the route viewer, select a source, destination and medium, then choose a step. Both open legs are highlighted together; the route selector can isolate an individually enumerated variant. Expected-route checks are stored in the activation matrix and explicitly authored in the same workspace: create a check for the chosen ports, select common edges, assign exclusive edges to named legs, then add a case selecting a step and the expected legs (none means blocked). The browser can capture the last traced coverage as a *selection* for manual review; it never declares that coverage correct automatically.
 
-The checker compares the exact physical pipe/off-page edge sets rather than the number of paths. Unexpected edges fail; missing edges fail if states are known. With unknown, conditional or unresolved one-way state definitions, the check is indeterminate unless an unexpected connected edge already proves a mismatch. This is intentionally conservative: unknown state warnings can relate to other components on the same medium. A pass establishes only matching expected connectivity under explicit source definitions, not process authorisation or measured flow. All cases remain revision-bound. CLI and MCP can use simultaneous steps; the browser case editor supports one selected step per case.
+The checker compares the exact physical pipe/off-page edge sets rather than the number of paths. Unexpected edges fail; missing edges fail if states are known. With unknown, conditional or unresolved one-way state definitions, the check is indeterminate unless an unexpected connected edge already proves a mismatch. This is intentionally conservative: unknown state warnings can relate to other components on the same medium. A pass establishes only matching expected connectivity under explicit source definitions, not process authorisation or measured flow. All cases remain revision-bound. CLI, MCP and the browser support simultaneous steps. Contradictory assignments are rejected.
 
 ### Compare expected commands with an offline snapshot
 
@@ -176,6 +176,50 @@ External step and command tags are optional labels. A snapshot can be supplied m
 ```
 
 With matching external tag mappings in the matrix, run `dexpi-engineering matrix-compare-snapshot project.json matrix.json snapshot.json`. The report distinguishes matching and mismatching command bits, missing tags, invalid types, unknown steps and unevaluated conditions. It does not interpret a command bit as physical equipment feedback or actual flow.
+
+### Excel activation matrix interchange
+
+```bash
+dexpi-engineering matrix-export-xlsx project.json --matrix matrix.json --out matrix.xlsx
+dexpi-engineering matrix-import-xlsx project.json matrix.xlsx --out imported-matrix.json
+```
+
+Omit `--matrix` to generate a blank workbook bound to the project. Local server mode provides XLSX export/import buttons on the **Activation matrix** tab. Import replaces the working draft only and never writes an original. Excel is a normalized interchange template, not an arbitrary PLC spreadsheet parser:
+
+| Sheet | Content |
+| --- | --- |
+| Project | Format, version, exact project SHA-256 (do not edit) |
+| Sequences | Sequence ID, name and optional step tag |
+| Steps | Sequence ID, integer step number and name |
+| Activations | Step/object references, explicit Excel TRUE/FALSE, optional state, condition and command tag |
+| Feedback | Object/state and distinct Boolean feedback tag |
+| Review | Chunked JSON preserving route/isolation checks and review provenance (do not edit) |
+| Objects | Reference catalog of exact sheet-scoped IDs and state names; ignored as input |
+
+No guessed tag matches; formulas, cell errors, external links, macros, ambiguous/invalid rows and stale project hashes are refused. Workbook limit: 2 MiB compressed, 32 MiB expanded, 50,000 data rows per sheet. Missing activations remain unknown. Imported review cases are validated against the new draft's steps.
+
+### Forbidden connections under simultaneous operation
+
+Define explicit endpoint pairs that must stay disconnected for each reviewed combination of operating steps. A rule does not infer a product/CIP role from tag names. It checks all declared physical service labels, including cross-service paths through explicitly modeled internal chambers. Unlike the same-medium route viewer, this allows different service labels to be connected by a reviewed open internal state. Ambiguous mixed-medium junctions and unreviewed connections remain blocked.
+
+Use the route page's **Forbidden process connections** section or `matrix-check-isolation project.json matrix.json`. Results are **fail** (a connected corridor exists), **indeterminate** (no corridor found but there are unknown states, unresolved directions, conditions or relevant structural findings), or **pass** (no modeled corridor and no detected uncertainty). A red corridor denotes the forbidden connection. Uncertainty is intentionally conservative across the project. These are engineering checks, never operational interlocks, proof of isolation, cleanliness or a replacement for validated process safety controls.
+
+### Independent feedback and historical replay
+
+![Offline replay and process validation illustration](docs/images/process-validation-overview.png)
+
+Map each selectable port state of an object to its own Boolean feedback tag. Tags cannot be reused as command or step tags. Exactly one mapped bit must be true, and every bit must be present. All false, multiple true, wrong type or missing feedback is unknown; command bits do not substitute for physical-state feedback.
+
+```bash
+dexpi-engineering matrix-compare-feedback project.json matrix.json snapshot.json
+dexpi-engineering matrix-replay project.json matrix.json history.csv --medium product --start SHEET SOURCE P --end SHEET DESTINATION P --out replay.json
+```
+
+Use the **PLC replay** tab for JSON snapshots, timestamped JSON history or wide CSV history. CSV requires a `timestamp` header followed by exact configured tag names. ISO 8601 timestamps must have a timezone and strictly increase. Step tags are integers; Boolean CSV tags use true/false or 0/1. Blank fields are missing, never carried forward. The JSON history format is `{"format":"dexpi-tag-history","schema_version":1,"frames":[{"timestamp":"2026-01-01T10:00:00Z","tags":{"Demo.Step":30,"Demo.Valve.Open":true}}]}`. The viewer shows command/feedback comparisons, selected steps, expected and feedback-indicated route coverage, and a sample-by-sample slider.
+
+Limits: 500 samples, 2 MiB file input and 16 MiB generated report. No PLC/historian connector, resampling, automatic tag inference, interpolated motion or physical flow simulation. Replay compares the selected same-medium route; it does not automatically run every isolation rule on every history frame. Missing or unresolved graph states yield indeterminate route comparison. Command, feedback and route counts remain separate.
+
+Try the [fictional process validation demo](examples/process-validation/README.md) with a deliberately conflicting CIP case and four historical samples.
 
 ## 7. Local AI / MCP
 
@@ -213,6 +257,8 @@ Use the equivalent Windows executable path on Windows. The matrix argument is op
 | `find_process_route` | Complete structural or expected-step route coverage |
 | `check_route_expectations` | Run reviewed named-leg route checks |
 | `simulate_step` | Explicit step assignments and warnings |
+| `check_forbidden_connectivity` | Run reviewed forbidden-connection cases |
+| `compare_offline_feedback` | Compare an inert tag snapshot with mapped independent feedback |
 
 The SDK stdio handshake and actual tool calls are tested in CI. A specific local language model or SCADA integration has not been tested; external tag names are opaque labels. Give access only to trusted local MCP clients, and remember that a client may forward returned process data to its configured model.
 
@@ -241,4 +287,4 @@ npm test
 
 GitHub Actions runs Python DEXPI/MCP and JavaScript DOM tests on each push and pull request. Only fictional examples belong in this repository. Do not commit real drawings, plant identifiers, exports, PLC code or credentials. See [AGENTS.md](AGENTS.md).
 
-Dependencies: ezdxf 1.4.5, NetworkX 3.x, optional pyDEXPI 2.3.0 and MCP Python SDK 1.30.0. No third-party project source code was copied. Review and choose a project license before public distribution.
+Dependencies: ezdxf 1.4.5, NetworkX 3.x, openpyxl 3.1.5, defusedxml 0.7.1, optional pyDEXPI 2.3.0 and MCP Python SDK 1.30.0. No third-party project source code was copied. Review and choose a project license before public distribution.

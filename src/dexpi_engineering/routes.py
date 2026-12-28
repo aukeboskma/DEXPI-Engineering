@@ -12,13 +12,17 @@ from .eventlog import emit, traced
 
 
 def graph(project, medium, states=None):
+    return _graph(project, {medium}, states)
+
+
+def _graph(project, media, states=None):
     """Build a port graph with no unreviewed cross-sheet edges or inferred internal paths."""
     validate(project)
     index=sheet_index(project)
     adjacency=defaultdict(list)
     warnings=[]
     states=states or {}
-    if medium=="signal":
+    if not media or "signal" in media:
         raise ValueError("Signal connections are not process routes")
 
     def add(a,b,kind,**meta):
@@ -29,9 +33,9 @@ def graph(project, medium, states=None):
     for sheet,data in index.items():
         # Keep all declared compatible ports visible, including isolated ports.
         for n,m in data["ports"].items():
-            if m==medium:
+            if m in media:
                 adjacency[n]
-        def usable(n):
+        def usable(n, medium):
             if n[1].startswith("J:"):
                 return {r[2] for r in data["incidence"][n]}=={medium}
             if n[1].startswith("OPEN:"):
@@ -39,10 +43,11 @@ def graph(project, medium, states=None):
             # A shared named port is ambiguous: do not use it as an implicit junction.
             return data["ports"].get(n)==medium and len([r for r in data["incidence"][n] if r[2]!="signal"])<=1
         for eid,e in data["edges"].items():
-            if e["svc"]!=medium:
+            medium=e["svc"]
+            if medium not in media:
                 continue
             a,b=((sheet,e[s]["item"],e[s]["port"]) for s in ("from","to"))
-            if usable(a) and usable(b):
+            if usable(a,medium) and usable(b,medium):
                 add(a,b,"pipe",sheet=sheet,id=eid,direction_evidence=e.get("dir"))
         shell=project["sheets"][sheet]["context"]["port_state_model"]
         for item,spec in shell["items"].items():
@@ -50,7 +55,7 @@ def graph(project, medium, states=None):
             permanent=[k for k in ("always","altijd") if k in definitions]
             selected=states.get((sheet,item))
             names=list(permanent)
-            if any(k not in permanent for k in definitions) and any(p["medium"]==medium for p in spec["poorten"]) and not (selected and not selected["conditional"] and selected.get("state") is not None):
+            if any(k not in permanent for k in definitions) and any(p["medium"] in media for p in spec["poorten"]) and not (selected and not selected["conditional"] and selected.get("state") is not None):
                 warnings.append({"code":"unknown_port_state","sheet":sheet,"item":item})
             if selected and not selected["conditional"] and selected.get("state") is not None:
                 names.append(selected["state"])
@@ -68,7 +73,7 @@ def graph(project, medium, states=None):
                     if not isinstance(group,list) or any(not isinstance(p,str) for p in group):
                         raise ValueError("Invalid internal port group")
                     compatible=[(sheet,item,p) for p in dict.fromkeys(group)
-                                if data["ports"].get((sheet,item,p))==medium and usable((sheet,item,p))]
+                                if data["ports"].get((sheet,item,p)) in media and usable((sheet,item,p),data["ports"][(sheet,item,p)])]
                     if len(compatible)>1:
                         groups_graph.add_nodes_from(compatible)
                         groups_graph.add_edges_from((compatible[0],p) for p in compatible[1:])
@@ -81,7 +86,7 @@ def graph(project, medium, states=None):
                     add(n,group,"internal",sheet=sheet,item=item,states=list(dict.fromkeys(names)))
     for link in project["links"]:
         a,b=node(link["out"]),node(link["in"])
-        if index[a[0]]["ports"][a]==medium:
+        if index[a[0]]["ports"][a] in media:
             add(a,b,"offpage",id=link["id"],direction_evidence="reviewed OUT/IN labels")
     return adjacency,warnings
 
@@ -196,7 +201,7 @@ def _physical_rows(tokens,records):
 
 
 @traced("route_analysis")
-def find_route(project, start, end, medium, matrix=None, selected=None, *, max_routes=32, search_budget=100000):
+def find_route(project, start, end, medium, matrix=None, selected=None, *, max_routes=32, search_budget=100000, observed_states=None):
     """Compute full structural corridor and a bounded list of simple routes.
 
     The legacy path field remains the shortest representative route. Coverage
@@ -208,7 +213,9 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
         raise ValueError("Invalid route enumeration limits")
     if selected and matrix is None:
         raise ValueError("Step selections require an activation matrix")
-    state,warnings=selections(project,matrix,selected or []) if matrix is not None else ({},[])
+    if observed_states is not None and (matrix is not None or selected):
+        raise ValueError("Observed feedback states cannot be combined with expected states")
+    state,warnings=selections(project,matrix,selected or []) if matrix is not None else (observed_states or {},[])
     adjacency,graph_warnings=graph(project,medium,state)
     a,b=node(start),node(end)
     if a==b:
@@ -248,7 +255,7 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
     reachable_cycle_rank=reachable_graph.number_of_edges()-reachable_graph.number_of_nodes()+1
     emit("route_analyzed","INFO" if found else "WARNING",found=found,routes=len(routes),coverage_complete=True,findings=len(warnings)+len(graph_warnings))
     return {"status":"draft","found":found,"medium":medium,
-            "mode":"expected_step_connectivity" if selected else "structural_connectivity",
+            "mode":"feedback_indicated_connectivity" if observed_states is not None else "expected_step_connectivity" if selected else "structural_connectivity",
             "start":start,"end":end,"path":shortest,"routes":routes,
             "route_edges":_physical_rows(on_route,records),"route_internal_groups":internal_groups,
             "corridor_branch_points":branch_points,
