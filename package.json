@@ -2,7 +2,7 @@
   "name": "dexpi-engineering-editor-tests",
   "private": true,
   "scripts": {
-    "test": "node --test tests/editor.test.cjs"
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
     "jsdom": "31.3.0"

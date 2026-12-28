@@ -210,14 +210,13 @@ def bridge(model, shell, source_id):
     return m,ledger
 
 
-def export_topology(model, shell, source_id, out, context=None):
-    """Create XML+context+ledger. Fail closed on mandatory/roundtrip errors."""
+def verify_roundtrip(obj, ledger):
+    """Verify exported XML identities, ports, pipe endpoints and mandatory rules."""
     from pydexpi.loaders.xml_serializer import DexpiXmlSerializer
     from pydexpi.loaders.public import load_xml_with_report
     from pydexpi.validation import validate,LevelOfRecommendation
     from pydexpi.toolkits.model_toolkit import get_all_instances_in_model
     from pydexpi.pydexpi_classes import pydexpi_classes as c
-    obj,ledger=bridge(model,shell,source_id)
     xml=DexpiXmlSerializer().export_to_string(obj)
     loaded=load_xml_with_report(xml,strict=True)
     if loaded.errors:
@@ -261,6 +260,13 @@ def export_topology(model, shell, source_id, out, context=None):
     ledger["roundtrip"]={"objects_checked":len(ledger["objects"]),"ports_checked":len(ledger["ports"]),
                          "pipes_checked":count,"mandatory_issues":len(mandatory),
                          "other_validation_issues":len(observations)-len(mandatory)}
+    return xml, byid
+
+
+def export_topology(model, shell, source_id, out, context=None):
+    """Create XML+context+ledger. Fail closed on mandatory/roundtrip errors."""
+    obj,ledger=bridge(model,shell,source_id)
+    xml,_=verify_roundtrip(obj,ledger)
     out=Path(out)
     out.mkdir(parents=True,exist_ok=False)
     (out/"draft-topology.xml").write_text(xml,encoding="utf-8")

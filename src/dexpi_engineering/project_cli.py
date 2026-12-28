@@ -1,0 +1,104 @@
+"""CLI commands for multi-sheet projects, matrices and the local MCP server."""
+import json
+from pathlib import Path
+from . import project
+from .activation import empty_matrix, validate_matrix
+from .routes import find_route
+
+
+def register(sub):
+    p=sub.add_parser("project-create",help="Create a draft from one or more process contexts")
+    p.add_argument("--id",required=True)
+    p.add_argument("contexts",nargs="+",type=Path)
+    p.add_argument("--out",required=True,type=Path)
+    for name in ("project-add","project-replace"):
+        p=sub.add_parser(name,help="Create a new project revision with an added or replaced drawing")
+        p.add_argument("project",type=Path);p.add_argument("context",type=Path)
+        p.add_argument("--out",type=Path,required=True)
+    for name in ("project-validate","project-candidates"):
+        p=sub.add_parser(name,help="Review project integrity or find off-page link candidates")
+        p.add_argument("project",type=Path)
+    p=sub.add_parser("project-diff",help="Compare two draft project revisions")
+    p.add_argument("project",type=Path);p.add_argument("new_project",type=Path)
+    p=sub.add_parser("matrix-compare-snapshot",help="Compare expected command bits with an offline tag snapshot")
+    p.add_argument("project",type=Path);p.add_argument("matrix",type=Path);p.add_argument("snapshot",type=Path)
+    p=sub.add_parser("matrix-rebind",help="Explicitly migrate a matrix if all referenced drawings are unchanged")
+    p.add_argument("project",type=Path);p.add_argument("new_project",type=Path);p.add_argument("matrix",type=Path)
+    p.add_argument("--reason",required=True);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("project-export",help="Export combined DEXPI with reviewed numbered off-page references")
+    p.add_argument("project",type=Path);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("project-apply",help="Apply a revision-bound link proposal to a fresh project")
+    p.add_argument("project",type=Path);p.add_argument("proposal",type=Path)
+    p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("matrix-create",help="Create an empty revision-bound activation matrix")
+    p.add_argument("project",type=Path);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("matrix-validate",help="Validate activation rows and state mappings")
+    p.add_argument("project",type=Path);p.add_argument("matrix",type=Path)
+    p=sub.add_parser("project-route",help="Trace a structural or expected step route between explicit ports")
+    p.add_argument("project",type=Path);p.add_argument("--medium",required=True)
+    p.add_argument("--start",nargs=3,metavar=("SHEET","ITEM","PORT"),required=True)
+    p.add_argument("--end",nargs=3,metavar=("SHEET","ITEM","PORT"),required=True)
+    p.add_argument("--matrix",type=Path);p.add_argument("--step",nargs=2,action="append",default=[],metavar=("SEQUENCE","NUMBER"))
+    p=sub.add_parser("project-editor",help="Generate an offline multi-drawing or matrix editor")
+    p.add_argument("project",type=Path);p.add_argument("--matrix",type=Path);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("serve-project",help="Serve the local project editor and route simulator")
+    p.add_argument("project",type=Path);p.add_argument("--matrix",type=Path)
+    p.add_argument("--out",type=Path,required=True,help="Fresh directory for reviewed project or matrix output")
+    p.add_argument("--port",type=int,default=8766)
+    p=sub.add_parser("mcp",help="Start a read-only local stdio MCP server")
+    p.add_argument("project",type=Path);p.add_argument("--matrix",type=Path)
+
+
+def run(args):
+    action=args.action
+    if action=="project-create":
+        p=project.create(args.id,[project.read(x) for x in args.contexts])
+        project.write(args.out,p)
+        print(json.dumps(project.validate(p),indent=2));return 0
+    if not action.startswith(("project-","matrix-")) and action not in ("serve-project","mcp"):
+        return None
+    p=project.read(args.project)
+    if action in ("project-add","project-replace"):
+        r=project.add_sheet(p,project.read(args.context),replace=action=="project-replace")
+        project.write(args.out,r);data=project.validate(r)
+    elif action=="project-validate":
+        data=project.validate(p)
+    elif action=="project-candidates":
+        data=project.candidates(p)
+    elif action=="project-diff":
+        from .revisions import compare
+        data=compare(p,project.read(args.new_project))
+    elif action=="matrix-compare-snapshot":
+        from .observations import compare_snapshot
+        data=compare_snapshot(p,project.read(args.matrix),project.read(args.snapshot))
+    elif action=="matrix-rebind":
+        from .revisions import rebind_matrix
+        data=rebind_matrix(p,project.read(args.new_project),project.read(args.matrix),args.reason)
+        project.write(args.out,data)
+        return 0
+    elif action=="project-export":
+        from .project_export import export_project
+        data=export_project(p,args.out)
+    elif action=="project-apply":
+        r=project.apply_links(p,project.read(args.proposal));project.write(args.out,r);data=project.validate(r)
+    elif action=="matrix-create":
+        project.write(args.out,empty_matrix(p));return 0
+    elif action=="matrix-validate":
+        data=validate_matrix(p,project.read(args.matrix))
+    elif action=="project-route":
+        selections=[{"sequence":s,"step":int(n)} for s,n in args.step]
+        data=find_route(p,project.endpoint(*args.start),project.endpoint(*args.end),args.medium,
+                        project.read(args.matrix) if args.matrix else None,selections)
+    elif action=="project-editor":
+        from .project_editor import write_editor
+        write_editor(args.out,p,project.read(args.matrix) if args.matrix else None);return 0
+    elif action=="serve-project":
+        from .project_editor import serve
+        serve(p,project.read(args.matrix) if args.matrix else None,args.out,args.port);return 0
+    elif action=="mcp":
+        from .mcp_server import run_server
+        run_server(p,project.read(args.matrix) if args.matrix else None);return 0
+    else:
+        raise ValueError("Unsupported project command")
+    print(json.dumps(data,ensure_ascii=False,indent=2))
+    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("excluded") or data.get("dexpi_validation") or data.get("project_validation",{}).get("findings") or data.get("found") is False or any(k!="match" for k in data.get("counts",{}))) else 0

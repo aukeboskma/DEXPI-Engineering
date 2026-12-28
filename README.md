@@ -1,6 +1,6 @@
-# DEXPI Engineering — 0.3.0
+# DEXPI Engineering — 0.4.0
 
-A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, and review missing connections in a browser.
+A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, review missing connections in a browser, connect drawings into a revisioned project, define activation matrices, trace expected routes, and expose read-only context through MCP.
 
 **All output is draft engineering data.** The toolkit does not approve topology, establish process safety, operate equipment or write to controllers. The XML represents physical topology, not a DEXPI diagram or a ready-to-use SCADA screen.
 
@@ -100,15 +100,113 @@ Use the revised context and ledger to generate a fresh editor for the next revis
 
 Exit codes: 0 = success without findings; 1 = error/refusal; 2 = usable draft or successful validation with unresolved findings. An exit code of 2 does not mean mandatory XML validation failed.
 
+## 5. Multi-drawing projects
+
+![Multi-drawing process model illustration](docs/images/multi-drawing-project.png)
+
+Each drawing remains an independent, hash-verified context. Object identities are scoped by sheet, so equal tags do not merge equipment automatically. Review connector pairs explicitly; exact code matches are only suggestions. Opposite directions, identical media and one link per connector are required.
+
+Try the [fictional multi-drawing demo](examples/multi-drawing/README.md):
+
+```bash
+python examples/multi-drawing/generate.py multi-drawing-demo
+dexpi-engineering serve-project multi-drawing-demo/project.json --matrix multi-drawing-demo/matrix.json --out demo-reviewed
+```
+
+Open `http://127.0.0.1:8766/`. The workspace contains three views: connection review, activation matrix, and route viewer. The drawings show source connection geometry and named port markers (not a native DEXPI graphic or a full CAD rendering).
+
+To create a project from your own previously bridged contexts:
+
+```bash
+dexpi-engineering project-create --id MyProject sheet-a/process-context.json sheet-b/process-context.json --out project.json
+dexpi-engineering project-candidates project.json
+dexpi-engineering project-editor project.json --out project-review.html
+dexpi-engineering project-apply project.json project-link-proposal.json --out project-revision-2.json
+dexpi-engineering project-validate project-revision-2.json
+dexpi-engineering project-export project-revision-2.json --out combined-dexpi
+```
+
+The offline editor exports a revision-bound link proposal; the local server automatically validates each changed proposal and can apply it directly into a fresh output directory. Saved project and matrix filenames identify the respective bound revision. Review reasons are mandatory. All outputs remain drafts. The combined XML contains both conceptual models and native `PipeOffPageConnectorReferenceByNumber` references (when reviewed connector numbers are unique on the destination drawing). Strict reload checks objects, ports, pipe endpoints and both connector-reference records. The project JSON preserves the individual drawing revisions and review provenance. Duplicate normalized tags or ambiguous connector numbers block combined XML export rather than merging assets or guessing references.
+
+Use `project-add` to append another context. To replace a sheet, first disconnect affected reviewed links in a new revision, then use `project-replace` with that sheet's revised context. Keep earlier revision files for audit. Use `project-diff old.json new.json` to compare changed drawing objects, port-state definitions, connections and links. Validate and re-review the new connectors. Project integrity validation is structural; combined XML validation is performed by `project-export`, not by connector matching alone.
+
+## 6. Activation matrices and expected routes
+
+![Activation matrix and expected process route illustration](docs/images/activation-matrix-route.png)
+
+An activation matrix is bound to the exact project digest. It contains sequences, integer step numbers, expected active/inactive assignments, explicit source-model port states, optional conditions, and optional external step or command tag labels. A tag is metadata, not executable PLC code. Missing state is unknown, not assumed closed or open. The browser matrix editor lets engineers assign states at the intersection of an object and step.
+
+The route engine uses reviewed inter-sheet links, explicit pipes, unconditional port groups and selected step-state port groups. It does not infer a valve state from an active bit. Conditional paths are excluded until explicitly resolved; opaque conditions and one-way port-group semantics are not evaluated. For simultaneous steps, contradictory assignments are rejected. Shared ports and mixed-media junctions block traversal. The result is a shortest structural path, not proof of actual flow, direction, capacity, sterility or safety.
+
+```bash
+dexpi-engineering matrix-create project-revision-2.json --out matrix.json
+dexpi-engineering matrix-validate project-revision-2.json matrix.json
+dexpi-engineering project-route multi-drawing-demo/project.json --medium product --start A SOURCE P --end B DESTINATION P --matrix multi-drawing-demo/matrix.json --step TRANSFER 20
+```
+
+Repeat `--step SEQUENCE NUMBER` for multiple sequences. The browser currently selects one step at a time. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it. Use `matrix-rebind old-project.json new-project.json old-matrix.json --reason "Reviewed unchanged drawings" --out revised-matrix.json` only when every referenced drawing hash is unchanged. The new copy records the migration and flags routes for re-review. If a referenced drawing changed, manual matrix review is required.
+
+### Compare expected commands with an offline snapshot
+
+External step and command tags are optional labels. A snapshot can be supplied manually or exported from another system; no connector is included. Example fictional snapshot:
+
+```json
+{
+  "format": "dexpi-tag-snapshot",
+  "schema_version": 1,
+  "tags": {"Demo.Step": 20, "Demo.ValveCommand": true}
+}
+```
+
+With matching external tag mappings in the matrix, run `dexpi-engineering matrix-compare-snapshot project.json matrix.json snapshot.json`. The report distinguishes matching and mismatching command bits, missing tags, invalid types, unknown steps and unevaluated conditions. It does not interpret a command bit as physical equipment feedback or actual flow.
+
+## 7. Local AI / MCP
+
+![Read-only MCP architecture illustration](docs/images/mcp-architecture.png)
+
+Install the optional SDK:
+
+```bash
+python -m pip install '.[dexpi,mcp]'
+```
+
+An MCP-capable host that can launch local stdio processes can use a configuration similar to:
+
+```json
+{
+  "mcpServers": {
+    "dexpi-engineering": {
+      "command": "/absolute/path/to/.venv/bin/dexpi-engineering",
+      "args": ["mcp", "/absolute/path/to/project.json", "--matrix", "/absolute/path/to/matrix.json"]
+    }
+  }
+}
+```
+
+Use the equivalent Windows executable path on Windows. The matrix argument is optional. Exact client configuration varies by host. The server uses a fixed local snapshot; restart it to load an updated revision. No model provider is configured, no network listener is opened, and tool calls cannot write data or choose arbitrary files.
+
+| MCP tool | Purpose |
+| --- | --- |
+| `get_project` | Project revision and drawing summary |
+| `get_equipment` | Sheet-scoped tagged objects, ports and states |
+| `get_connections` | Physical connections and reviewed cross-sheet links |
+| `get_connector_candidates` | Unconfirmed off-page candidates |
+| `validate_topology` | Structural findings, paginated |
+| `get_activation_matrix` | Expected sequence/step assignments |
+| `find_process_route` | Structural or expected-step path |
+| `simulate_step` | Explicit step assignments and warnings |
+
+The SDK stdio handshake and actual tool calls are tested in CI. A specific local language model or SCADA integration has not been tested; external tag names are opaque labels. Give access only to trusted local MCP clients, and remember that a client may forward returned process data to its configured model.
+
 ## Development
 
 ```bash
-python -m pip install '.[dexpi]'
+python -m pip install '.[dexpi,mcp]'
 python -m unittest discover -s tests -v
 npm ci --ignore-scripts
 npm test
 ```
 
-GitHub Actions runs tests on each push and pull request. Only fictional examples belong in this repository. Do not commit real drawings, plant identifiers, exports, PLC code or credentials. See [AGENTS.md](AGENTS.md).
+GitHub Actions runs Python DEXPI/MCP and JavaScript DOM tests on each push and pull request. Only fictional examples belong in this repository. Do not commit real drawings, plant identifiers, exports, PLC code or credentials. See [AGENTS.md](AGENTS.md).
 
-Dependencies: ezdxf 1.4.5, optional pyDEXPI 2.3.0. No third-party project source code was copied. Review and choose a project license before public distribution.
+Dependencies: ezdxf 1.4.5, optional pyDEXPI 2.3.0 and MCP Python SDK 1.30.0. No third-party project source code was copied. Review and choose a project license before public distribution.

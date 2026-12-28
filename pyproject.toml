@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dexpi-engineering"
-version = "0.3.0"
+version = "0.4.0"
 description = "Review-first DXF P&ID extraction and DEXPI inventory export"
 requires-python = ">=3.12"
 dependencies = ["ezdxf==1.4.5"]
 
 [project.optional-dependencies]
 dexpi = ["pydexpi==2.3.0"]
+mcp = ["mcp==1.30.0"]
 
 [project.scripts]
 dexpi-engineering = "dexpi_engineering.cli:main"
@@ -19,4 +20,4 @@ dexpi-engineering = "dexpi_engineering.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-dexpi_engineering = ["editor.html", "editor.js"]
+dexpi_engineering = ["editor.html", "editor.js", "project_editor.html", "project_editor.js"]

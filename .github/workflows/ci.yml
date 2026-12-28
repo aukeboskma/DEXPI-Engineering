@@ -14,9 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install ".[dexpi]"
+      - run: python -m pip install ".[dexpi,mcp]"
       - run: python -m unittest discover -s tests -v
       - run: dexpi-engineering --help
+      - run: python examples/multi-drawing/generate.py /tmp/dexpi-demo
+      - run: dexpi-engineering project-route /tmp/dexpi-demo/project.json --medium product --start A SOURCE P --end B DESTINATION P --matrix /tmp/dexpi-demo/matrix.json --step TRANSFER 20
   editor:
     name: Node 24 / interactive editor
     runs-on: ubuntu-latest
@@ -29,3 +31,4 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: node --check src/dexpi_engineering/editor.js
+      - run: node --check src/dexpi_engineering/project_editor.js

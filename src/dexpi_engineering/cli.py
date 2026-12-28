@@ -46,8 +46,13 @@ def main(argv=None):
         review.add_argument("proposal", type=Path)
         if name == "apply-corrections":
             review.add_argument("--out", type=Path, required=True)
+    from .project_cli import register, run
+    register(sub)
     args = parser.parse_args(argv)
     try:
+        project_result = run(args)
+        if project_result is not None:
+            return project_result
         if args.action == "serve-editor":
             from .topology_adapter import read_json
             from .local_editor import serve_editor
