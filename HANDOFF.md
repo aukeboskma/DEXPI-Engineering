@@ -45,3 +45,11 @@ derived previews, site rules, logs, or real identifiers. Use fictional tests.
 2. Expose paginated connection geometry and open ends in mcp_server.py using
    corrections.projection. In a separate PR add dry-run proposal validation.
    Local Qwen integration is untested. Never auto-approve or mutate the source.
+
+## Quick connections
+
+Branch codex/quick-connect builds on codex/undo-waypoint. Select two markers
+or a marker and a pipe interior, then Add. Only intentional opens require notes.
+On each private drawing, Edge saved an open join and a pipe branch together,
+reloaded identical JSON and passed Python apply on a copy. Tests used sample
+targets and dispatched DOM clicks, not verified process assignments.

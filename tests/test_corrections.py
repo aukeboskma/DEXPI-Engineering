@@ -31,6 +31,24 @@ def proposal(c, target=None, source="A|to", kind="connect"):
 
 class CorrectionTests(unittest.TestCase):
     def setUp(self): self.c=fixture()
+    def test_optional_connection_note(self):
+        for target in ({"kind":"open","id":"B|from"}, {"kind":"pipe","id":"C","segment":0,"t":.5}):
+            p = proposal(self.c,target)
+            del p["actions"][0]["note"]
+            apply(self.c,p)
+        with self.assertRaises(ValueError):
+            apply(self.c,proposal(self.c,kind="intentional") | {"actions":[
+                {"id":"a","source":"A|to","kind":"intentional","note":""}]})
+
+    def test_split_preserves_open_end_and_disposition(self):
+        p = proposal(self.c,{"kind":"pipe","id":"A","segment":0,"t":.5},source="B|from")
+        p["actions"].append({"id":"b","kind":"intentional","source":"A|to","note":"Spare"})
+        revised, _ = apply(self.c,p)
+        end, = projection(revised)["opens"]
+        self.assertEqual(end["xy"], [8,0])
+        self.assertEqual(end["intentional"], "Spare")
+        self.assertNotEqual(end["edge"], "A")
+
     def test_reverse_orientation(self):
         r=projection(self.c)
         self.assertEqual(r["edges"][0]["points"],[[0,0],[8,0]])

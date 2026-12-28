@@ -149,8 +149,8 @@ def apply(context, proposal):
             raise ValueError("Unknown or already handled source")
         reserved.add(source["id"])
         note = action.get("note", "")
-        if not isinstance(note, str) or len(note)>4000 or not note.strip():
-            raise ValueError("A review reason is required")
+        if not isinstance(note, str) or len(note)>4000 or (action["kind"] == "intentional" and not note.strip()):
+            raise ValueError("Invalid note or missing reason for an intentional open end")
         if action["kind"] == "intentional":
             plans.append((action, source, None, []))
             continue
@@ -186,7 +186,7 @@ def apply(context, proposal):
             t = geometry.get(target["id"])
             n, f = target["segment"], target["t"]
             if (not t or not t["editable"] or t["medium"] != source["medium"] or t["medium"]=="signal"
-                    or t["id"] in changed or t["id"] in split or any(is_open(t[s]) for s in SIDES)):
+                    or t["id"] in changed or t["id"] in split):
                 raise ValueError("Target pipe is unavailable, ambiguous or incompatible")
             if type(n) is not int or not 0 <= n < len(t["points"])-1 or type(f) not in (int,float) or not 0 <= f <= 1:
                 raise ValueError("Invalid branch location")
@@ -226,6 +226,7 @@ def apply(context, proposal):
         update(e, pts+extension if o["side"]=="to" else extension[::-1]+pts)
         intentional.pop(o["id"], None)
 
+    moved_ends = {}
     for action, source, target, route in plans:
         aid = action["id"]
         entry = {"action": deepcopy(action), "affected_edges": [], "original_edges": []}
@@ -251,6 +252,8 @@ def apply(context, proposal):
                 j = endpoint(newid(aid,"branch",True))
                 new = deepcopy(old)
                 new["id"] = newid(aid,"split")
+                if is_open(new["to"]):
+                    moved_ends[endkey(old,"to")] = endkey(new,"to")
                 new["from"] = j
                 old["to"] = j
                 update(old, first)
@@ -260,6 +263,9 @@ def apply(context, proposal):
                 attach(source, j, xy, route)
                 entry["affected_edges"].extend([old["id"], new["id"]])
         audit.append(entry)
+    for previous, current in moved_ends.items():
+        if previous in intentional:
+            intentional[current] = intentional.pop(previous)
     # Copy existing metadata; write synchronized topology for all edges.
     shell["verbindingen"] = []
     for e in model["conns"]:

@@ -28,7 +28,7 @@ test('select open end, filter candidates, add, undo and intentional review',()=>
     assert(candidates.some(b=>b.textContent.includes('TA5')));
     assert(!candidates.some(b=>b.textContent.includes('TA6')||b.textContent.includes('TA7')));
     candidates.find(b=>b.textContent.includes('TA5')).click();
-    q('#connect').click();assert.match(q('#status').textContent,/reason required/);
+    q('#intentional').click();assert.match(q('#status').textContent,/reason required/);
     q('#note').value='Fictional review';q('#connect').click();
     assert.equal(d.querySelectorAll('.issue.done').length,1);assert.equal(d.querySelectorAll('.proposal').length,1);
     q('#undo').click();assert.equal(d.querySelectorAll('.issue.done').length,0);
@@ -81,5 +81,17 @@ test('undo waypoint keeps the target, review note and earlier bend',()=>{
     assert.equal(action.note,'Keep first bend');
     assert.equal(JSON.stringify(action.waypoints),'[[12,-3]]');
     assert.ok(undo.disabled && q('#clear-route').disabled);
+  }finally{close()}
+});
+
+test('two markers and Add preserve the view and need no note',()=>{
+  const {w,q,close}=setup();
+  try{
+    const view=q('#svg').getAttribute('viewBox');
+    for(const id of ['A|to','B|from'])q('circle[aria-label="'+id+'"]').dispatchEvent(new w.MouseEvent('click'));
+    q('#connect').click();
+    assert.equal(w.proposal().actions[0].target.id,'B|from');
+    assert.equal(q('#svg').getAttribute('viewBox'),view);
+    assert.ok(q('#controls').hidden);
   }finally{close()}
 });

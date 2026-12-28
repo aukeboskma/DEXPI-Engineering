@@ -16,7 +16,8 @@ function proposal(){return {...identity,status:'proposed',actions}}
 function check(list){
   const reserved=new Set(), edited=new Set(), ports=new Set(), ids=new Set();
   for(const a of list){
-    if(typeof a.id!=='string'||!a.id||a.id.length>100||ids.has(a.id)||typeof a.note!=='string'||!a.note.trim()||a.note.length>4000)throw Error('Unique action ID and review reason required.');
+    if(typeof a.id!=='string'||!a.id||a.id.length>100||ids.has(a.id)||(a.note!==undefined&&(typeof a.note!=='string'||a.note.length>4000)))throw Error('Invalid action ID or note.');
+    if(a.kind==='intentional'&&!a.note?.trim())throw Error('Review reason required for an intentional open end.');
     ids.add(a.id);const s=byOpen.get(a.source);
     if(!s||reserved.has(s.id))throw Error('Open end is unavailable.');
     reserved.add(s.id);
@@ -36,7 +37,7 @@ function check(list){
       reserved.add(o.id);edited.add(o.edge);
     }else if(t.kind==='pipe'){
       const e=byEdge.get(t.id);
-      if(!e||!e.editable||e.medium!==s.medium||e.medium==='signal'||edited.has(e.id)||['from','to'].some(k=>e[k].item.startsWith('OPEN:')))throw Error('Pipe is unavailable or incompatible.');
+      if(!e||!e.editable||e.medium!==s.medium||e.medium==='signal'||edited.has(e.id))throw Error('Pipe is unavailable or incompatible.');
       if(!Number.isInteger(t.segment)||t.segment<0||t.segment>=e.points.length-1||!Number.isFinite(t.t)||t.t<0||t.t>1)throw Error('Invalid branch location.');
       const len=p=>p.slice(1).reduce((sum,q,i)=>sum+dist(p[i],q),0),q=targetPoint(t);
       if(Math.min(len([...e.points.slice(0,t.segment+1),q]),len([q,...e.points.slice(t.segment+1)]))<.1)throw Error('Select an interior pipe point.');
@@ -54,8 +55,8 @@ function targetLabel(t){return t.kind==='port'?t.item+' / '+t.port:t.kind==='ope
 function candidate(t){let id='preview';while(actions.some(a=>a.id===id))id+='-';return {id,kind:'connect',source:active.id,target:t,waypoints:route,note:'Preview'}}
 function allowed(t){try{check([...actions,candidate(t)]);return true}catch{return false}}
 function message(s){$('status').textContent=s}
-function pick(t){if(!active)return;try{check([...actions,candidate(t)]);target=t;render();message('Target selected. Enter the review reason and add the proposal.')}catch(e){message(e.message)}}
-function select(o){active=o;target=null;route=[];$('note').value='';if(o.xy){const w=Math.min(initial[2],100),h=Math.min(initial[3],75);vb=[o.xy[0]-w/2,-o.xy[1]-h/2,w,h];update()}render()}
+function pick(t){if(!active)return;try{check([...actions,candidate(t)]);target=t;render();message('Target selected. Click Add to record the connection.')}catch(e){target=null;render();message(e.message)}}
+function select(o,focus=true){active=o;target=null;route=[];$('note').value='';if(focus&&o.xy){const w=Math.min(initial[2],100),h=Math.min(initial[3],75);vb=[o.xy[0]-w/2,-o.xy[1]-h/2,w,h];update()}render()}
 function poly(pts){return pts.map(p=>p[0]+','+-p[1]).join(' ')}
 const all=D.edges.flatMap(e=>e.points).concat(D.ports.map(p=>p.xy),D.opens.filter(o=>o.xy).map(o=>o.xy));
 const bounds=all.length?all:[[0,0],[100,100]];
@@ -105,7 +106,7 @@ function render(){
   for(const [id,o] of Object.entries({...D.items,...D.instruments})){if(!o.bb)continue;const t=V('text',{x:(o.bb[0]+o.bb[2])/2,y:-o.bb[3]-1,'font-size':2.2,'text-anchor':'middle',class:'tag'});t.textContent=o.tag||id;svg.append(t)}
   for(const a of [...actions,...(active&&target?[candidate(target)]:[])])if(a.kind==='connect'){const o=byOpen.get(a.source);svg.append(V('polyline',{points:poly([o.xy,...a.waypoints,targetPoint(a.target)]),class:'proposal'}))}
   if(active&&route.length&&!target)svg.append(V('polyline',{points:poly([active.xy,...route]),class:'proposal'}));
-  for(const o of D.opens){if(!o.xy||(medium&&o.medium!==medium))continue;marker(o.xy,'open'+(active?.id===o.id?' selected':'')+(handled.has(o.id)?' done':''),o.id,()=>active&&active.id!==o.id&&allowed({kind:'open',id:o.id})?pick({kind:'open',id:o.id}):select(o))}
+  for(const o of D.opens){if(!o.xy||(medium&&o.medium!==medium))continue;marker(o.xy,'open'+(active?.id===o.id?' selected':'')+(handled.has(o.id)?' done':''),o.id,()=>active&&active.id!==o.id?pick({kind:'open',id:o.id}):select(o,false))}
   if(active)for(const p of D.ports){const t={kind:'port',item:p.item,port:p.port};if(allowed(t))marker(p.xy,'port',targetLabel(t),()=>pick(t))}
   $('details').textContent=active?active.id+' · '+active.medium:'Select an open end from the list or drawing.';
   $('controls').hidden=!active;$('target-info').textContent=target?targetLabel(target):'Select a compatible port, open end or interior pipe point.';
@@ -121,7 +122,7 @@ function render(){
   update();
   if(D.session) automaticValidation();
 }
-function add(kind){try{const a={id:'review-'+Date.now()+'-'+(++counter),kind,source:active.id,note:$('note').value};if(kind==='connect'){a.target=target;a.waypoints=route.slice()}check([...actions,a]);actions.push(a);active=null;target=null;route=[];render();message('Proposal recorded. Source model unchanged.')}catch(e){message(e.message)}}
+function add(kind){try{const a={id:'review-'+Date.now()+'-'+(++counter),kind,source:active.id,note:$('note').value};if(kind==='connect'){a.target=target;a.waypoints=route.slice()}check([...actions,a]);actions.push(a);active=null;target=null;route=[];render();message('Added. Select another end or save proposals.')}catch(e){message(e.message)}}
 $('connect').onclick=()=>add('connect');$('intentional').onclick=()=>add('intentional');
 $('undo').onclick=()=>{actions.pop();render();message('Last action removed.')};
 $('undo-waypoint').onclick=()=>{route.pop();render()};
