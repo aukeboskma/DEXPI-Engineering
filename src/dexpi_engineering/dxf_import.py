@@ -45,6 +45,7 @@ def to_context(draft, sheet):
         x,y=o["position"]
         pts=[o["position"]]+[p["point"] for p in o["ports"]]
         bb=[min(p[0] for p in pts)-1,min(p[1] for p in pts)-1,max(p[0] for p in pts)+1,max(p[1] for p in pts)+1]
+        bb=o.get("bounds",bb)
         if o["category"]=="instrument":
             # Use tag only if unique; preserve source handle in the sidecar.
             key=o["tag"] if o["tag"] and sum(v["tag"]==o["tag"] for v in objects.values())==1 else oid
