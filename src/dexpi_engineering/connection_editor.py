@@ -7,6 +7,10 @@ from .corrections import projection
 def render_editor(context, ledger, geometry=None, session=None, cad=None):
     data = projection(context)
     data["cad"] = cad
+    imported = context.get("supplied_context",{}).get("dxf_import",{})
+    data["owners"] = {handle:o["id"] for o in imported.get("objects",[])
+                      if o["id"] in context["model"]["items"]
+                      for handle in o.get("source_handles",[o["handle"]])}
     data["geometry"] = geometry or []
     if session is not None:
         data["session"] = session

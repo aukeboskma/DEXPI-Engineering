@@ -71,6 +71,13 @@ def projection(context):
                     raise ValueError("Duplicate named port")
                 ports[key] = {"item": item, "port": p["naam"], "medium": p["medium"],
                               "xy": point(p["xy"]), "used": used[key]}
+    # Only unassigned DXF ports may inherit a medium from a reviewed pipe.
+    imported = context.get("supplied_context",{}).get("dxf_import",{})
+    for obj in imported.get("objects",[]):
+        for spec in obj.get("ports",[]):
+            p = ports.get((obj["id"],spec["name"]))
+            if p and p["medium"] == "unknown" and not spec.get("medium"):
+                p["infer_medium"] = True
     unresolved = {n: point(p) for n, p in model.get("unresolved", [])}
     dispositions = model.get("connection_review", {}).get("intentional", {})
     edges, opens = [], []
@@ -174,7 +181,9 @@ def apply(context, proposal):
         if kind == "port":
             k = (target["item"], target["port"])
             p = ports.get(k)
-            if p is None or p["used"] or k in used_ports or p["medium"] != source["medium"]:
+            inherit = (p and p.get("infer_medium") and source["medium"] not in ("unknown","signal")
+                       and target.get("assign_medium") == source["medium"])
+            if p is None or p["used"] or k in used_ports or (p["medium"] != source["medium"] and not inherit):
                 raise ValueError("Target port is unavailable or has a different medium")
             if p["item"] == edges[source["edge"]][("to" if source["side"]=="from" else "from")]["item"]:
                 raise ValueError("Self-loop is not supported")
@@ -246,6 +255,10 @@ def apply(context, proposal):
             entry["affected_edges"].append(source["edge"])
             kind = action["target"]["kind"]
             if kind == "port":
+                if target.get("infer_medium") and source["medium"] != "unknown":
+                    for port in shell["items"][target["item"]]["poorten"]:
+                        if port["naam"] == target["port"]:
+                            port["medium"] = source["medium"]
                 attach(source, endpoint(target["item"], target["port"]), target["xy"], route)
             elif kind == "open":
                 entry["original_edges"].append(deepcopy(edges[target["edge"]]))
