@@ -59,6 +59,30 @@ def load_rules(path):
                 raise ValueError(f"{name}: invalid port {port}")
         if CLASSES[rule["class"]] == "instrument" and ports:
             raise ValueError(f"{name}: signal ports are not supported as pipe ports")
+        states = rule.get("states", {})
+        parts = rule.get("parts", [])
+        if (states or parts) and CLASSES[rule["class"]] != "component":
+            raise ValueError(f"{name}: only valves support states and parts")
+        if not isinstance(states, dict) or not isinstance(parts, list):
+            raise ValueError(f"{name}: invalid valve definition")
+        for state, groups in states.items():
+            if not state.strip() or not isinstance(groups, list):
+                raise ValueError(f"{name}: invalid state")
+            used = set()
+            for group in groups:
+                if not isinstance(group, list) or len(group) < 2:
+                    raise ValueError(f"{name}: each group needs two or more ports")
+                for port in group:
+                    if port not in ports or port in used:
+                        raise ValueError(f"{name}: unknown or repeated port in {state}")
+                    used.add(port)
+        for part in parts:
+            if not isinstance(part, dict) or not isinstance(part.get("block"), str) or not part["block"].strip():
+                raise ValueError(f"{name}: invalid part")
+            offset = part.get("offset")
+            if not isinstance(offset, list) or len(offset) != 2 or not all(
+                    type(v) in (float, int) and math.isfinite(v) for v in offset):
+                raise ValueError(f"{name}: invalid part offset")
         media = rule.get("port_media", {})
         if not isinstance(media, dict) or any(k not in ports or not isinstance(v, str) or not v.strip() for k,v in media.items()):
             raise ValueError(f"{name}: invalid port_media")
@@ -96,6 +120,38 @@ def _groups(entities):
     return groups
 
 
+def match_parts(entities, blocks, ignored, tolerance, issue):
+    """Match complete, unambiguous groups in the anchor block coordinate system."""
+    inserts = [e for e in entities if e.dxftype() == "INSERT" and e.mcount == 1
+               and e.dxf.layer.casefold() not in ignored]
+    claims = {}
+    owners = Counter()
+    for anchor in inserts:
+        parts = blocks.get(anchor.dxf.name.casefold(), {}).get("parts", [])
+        if not parts:
+            continue
+        members = [anchor.dxf.handle]
+        for part in parts:
+            expected = anchor.matrix44().transform((*part["offset"], 0))
+            matches = [e.dxf.handle for e in inserts if e.dxf.handle not in members
+                       and e.dxf.name.casefold() == part["block"].casefold()
+                       and expected.distance(e.ocs().to_wcs(e.dxf.insert)) <= tolerance]
+            if len(matches) != 1:
+                issue("unmatched_valve_part", members + matches, part["block"], "blocking")
+                break
+            members.extend(matches)
+        else:
+            claims[anchor.dxf.handle] = members
+            owners.update(members)
+    accepted = {}
+    for handle, members in claims.items():
+        if any(owners[m] > 1 for m in members):
+            issue("overlapping_valves", members, "Shared block", "blocking")
+        else:
+            accepted[handle] = members
+    return accepted
+
+
 def extract(path, rules_path):
     rules = load_rules(rules_path)
     tol = rules["snap_tolerance"]
@@ -126,6 +182,8 @@ def extract(path, rules_path):
             issue("paper_space", [], f"Layout {layout.name} not processed")
     excluded, unsupported = Counter(), Counter()
     entities = list(doc.modelspace())
+    groups = match_parts(entities, blocks, ignored, tol, issue)
+    consumed = {member for group in groups.values() for member in group[1:]}
     for e in entities:
         handle = e.dxf.handle
         kind = e.dxftype()
@@ -134,7 +192,11 @@ def extract(path, rules_path):
             excluded[f"{layer}/{kind}"] += 1
             continue
         if kind == "INSERT":
+            if handle in consumed:
+                continue
             rule = blocks.get(e.dxf.name.casefold())
+            if rule and rule.get("parts") and handle not in groups:
+                continue
             if not rule:
                 issue("unknown_block", [handle], e.dxf.name)
                 continue
@@ -175,7 +237,8 @@ def extract(path, rules_path):
             result["objects"].append(dict(id=f"o:{handle}", handle=handle, block=e.dxf.name,
                 layer=layer, tag=tag, tag_candidates=tags, dexpi_class=rule["class"],
                 category=CLASSES[rule["class"]], position=position, ports=ports,
-                rotation=e.dxf.rotation, opc=opc))
+                rotation=e.dxf.rotation, opc=opc, states=rule.get("states", {}),
+                source_handles=groups.get(handle, [handle])))
         elif kind in ("LINE", "LWPOLYLINE") and layer.casefold() in layers:
             try:
                 if kind == "LINE":

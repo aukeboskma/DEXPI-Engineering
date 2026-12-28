@@ -58,8 +58,7 @@ def to_context(draft, sheet):
             peer=pipe_owner.get(matches.get(p["id"]))
             medium=p.get("medium") or (peer["network_group"] if peer else "unknown")
             ports.append({"naam":p["name"],"medium":medium,"xy":p["point"]})
-        # Internal paths require explicit engineering review; no valve states inferred.
-        specs[oid]={"poorten":ports,"standen":{}}
+        specs[oid]={"poorten":ports,"standen":deepcopy(o.get("states", {}))}
     def end(e, xy):
         peer=matches.get(e)
         if peer in port_owner:
@@ -120,7 +119,7 @@ def import_folder(folder, rules, out, project_id, progress=None):
             dest=out/"drawings"/f"{i:04d}"
             dest.mkdir(parents=True)
             project.write(dest/"extraction.json",draft)
-            project.write(dest/"process-context.json",context)
+
             # Offline local correction proposal editor. Actual XML validation is separate.
             ledger={"findings":draft["findings"],"summary":{"mapped_partial":sum(
                 any(e[s]["item"].startswith("OPEN:") for s in ("from","to")) for e in context["model"]["conns"])}}
@@ -129,6 +128,10 @@ def import_folder(folder, rules, out, project_id, progress=None):
             except Exception:
                 cad = None
                 ledger["findings"].append({"code":"cad_render_failed","detail":"CAD rendering failed"})
+            if cad:
+                context["supplied_context"]["dxf_import"]["cad"] = cad
+                context["supplied_context"]["dxf_import"]["rules"] = json.loads(rules_data)
+            project.write(dest/"process-context.json",context)
             write_editor(dest/"connection-review.html",context,ledger,cad=cad)
             contexts.append(context)
             row.update(status="review" if draft["findings"] else "imported",summary=draft["summary"],directory=dest.relative_to(out).as_posix())

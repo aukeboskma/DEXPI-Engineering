@@ -67,6 +67,212 @@ for(const sheet of D.sheets)option($('drawing-filter'),sheet.id,sheet.id);if(D.s
 $('drawing-filter').onchange=()=>{renderLinks();renderFindings()};
 $('review-sheet').disabled=!D.session;
 $('import-sheet-review').disabled=!D.session;
+const canvas=$('cad-canvas'), viewer=$('cad-view');
+let drawing, view, drag, hidden, selectedHandle, anchor, rule, placing;
+const libraries=new Map();
+function library(){
+  const sheet=D.sheets.find(s=>s.id===$('cad-sheet').value);
+  if(!libraries.has(sheet.id))libraries.set(sheet.id,structuredClone(sheet.rules||{
+    snap_tolerance:.1,pipe_layers:{PROCESS:'process'},blocks:{},tag_attributes:['TAG','TAGNAME']
+  }));
+  return libraries.get(sheet.id);
+}
+function localPoint(x,y){
+  const [ox,oy,a,b,c,d]=drawing.frames[anchor],det=a*d-b*c;
+  if(!det)throw Error('Invalid block transform');
+  return [(d*(x-ox)-c*(y-oy))/det,(a*(y-oy)-b*(x-ox))/det];
+}
+function showSymbol(){
+  const [x,y,a,b,c,d]=drawing.frames[anchor];
+  const overlay=V('g',{'pointer-events':'none'});
+  canvas.querySelector('g')?.remove();
+  canvas.append(overlay);
+  for(const id of ['parts','ports','states'])$(id).replaceChildren();
+  function row(id,label,remove){
+    const button=E('button',label+' ×');
+    button.onclick=()=>{remove();showSymbol()};
+    $(id).append(button);
+  }
+  rule.parts.forEach((part,i)=>row('parts',part.block,()=>rule.parts.splice(i,1)));
+  const points={};
+  for(const [name,[u,v]] of Object.entries(rule.ports)){
+    const cx=x+a*u+c*v,cy=-y-b*u-d*v;
+    points[name]=[cx,cy];
+    row('ports',name+' ('+u.toFixed(2)+', '+v.toFixed(2)+')',()=>{
+      delete rule.ports[name];
+      delete rule.port_media?.[name];
+      rule.states={};
+    });
+    overlay.append(V('circle',{cx,cy,r:view[2]/100,fill:'#007b65'}));
+    const label=V('text',{x:cx,y:cy,'font-size':view[2]/40,fill:'#005842'});
+    label.textContent=name;overlay.append(label);
+  }
+  for(const [state,groups] of Object.entries(rule.states)){
+    row('states',state+' · '+groups.map(g=>g.join(' ↔ ')).join(' | '),()=>delete rule.states[state]);
+    if(state===$('state-name').value.trim())for(const group of groups){
+      overlay.append(V('polyline',{points:group.map(n=>points[n].join(',')).join(' '),fill:'none',stroke:'#007b65','stroke-width':view[2]/300}));
+    }
+  }
+}
+function finishDesign(){
+  anchor=null;placing=false;
+  $('symbol').hidden=true;$('design').hidden=false;
+  canvas.querySelector('g')?.remove();
+}
+$('design').onclick=()=>{
+  anchor=selectedHandle;
+  const name=drawing.labels[anchor][1];
+  const existing=library().blocks[name];
+  if(existing&&!['OperatedValve','ButterflyValve'].includes(existing.class)){
+    $('cad-info').textContent='This block already has a non-valve rule.';anchor=null;return;
+  }
+  rule=structuredClone(existing||{class:'OperatedValve',ports:{}});
+  rule.parts??=[];rule.states??={};
+  $('symbol-name').textContent=name;
+  $('valve-kind').value=rule.class;
+  $('symbol').hidden=false;$('design').hidden=true;
+  $('symbol-status').textContent='Add blocks or place ports, then define each state.';
+  showSymbol();
+};
+$('finish-design').onclick=finishDesign;
+$('add-part').onclick=()=>{
+  if(!drawing.frames[selectedHandle]||selectedHandle===anchor)return;
+  const offset=localPoint(...drawing.frames[selectedHandle]);
+  const block=drawing.labels[selectedHandle][1];
+  if(!rule.parts.some(part=>part.block===block&&part.offset.every((v,i)=>v===offset[i])))rule.parts.push({block,offset});
+  showSymbol();
+};
+$('place-port').onclick=()=>{
+  const name=$('port-name').value.trim();
+  if(!name||name.includes(':')||Object.hasOwn(rule.ports,name)){
+    $('symbol-status').textContent='Enter a unique port name.';return;
+  }
+  placing=name;$('symbol-status').textContent='Click the port location.';
+};
+$('save-state').onclick=()=>{
+  const name=$('state-name').value.trim(),input=$('groups').value.trim();
+  const groups=input?input.split('|').map(g=>g.split(',').map(p=>p.trim())):[];
+  const ports=groups.flat();
+  if(!name||groups.some(g=>g.length<2)||new Set(ports).size!==ports.length||ports.some(n=>!Object.hasOwn(rule.ports,n))){
+    $('symbol-status').textContent='Use distinct ports in groups of at least two. Leave groups blank for a closed state.';return;
+  }
+  Object.defineProperty(rule.states,name,{value:groups,enumerable:true,configurable:true});
+  showSymbol();
+};
+$('save-rule').onclick=()=>{
+  if(!Object.keys(rule.ports).length){$('symbol-status').textContent='Place at least one port.';return}
+  rule.class=$('valve-kind').value;
+  Object.defineProperty(library().blocks,drawing.labels[anchor][1],{value:structuredClone(rule),enumerable:true,configurable:true});
+  $('symbol-status').textContent='Saved in this session. Export rules and load them in the DXF import wizard.';
+};
+$('export-rules').onclick=()=>download('recognition-rules.json',library());
+for(const s of D.sheets.filter(s=>s.cad)) option($('cad-sheet'),s.id,s.id);
+$('open-cad').disabled=!$('cad-sheet').options.length;
+function showView(){canvas.setAttribute('viewBox',view.join(' '));if(anchor)showSymbol()}
+function fitCad(){view=drawing.bounds.slice();showView()}
+function zoomCad(factor,point){
+  const [x,y,w,h]=view;
+  const [cx,cy]=point||[x+w/2,y+h/2];
+  view=[cx+(x-cx)*factor,cy+(y-cy)*factor,w*factor,h*factor];
+  showView();
+}
+function selectCad(handle,focus){
+  selectedHandle=handle;
+  $('design').disabled=!drawing.frames?.[handle];
+  $('add-part').disabled=$('design').disabled||handle===anchor;
+
+  $('cad-info').textContent=drawing.labels[handle].join(' · ')+' · #'+handle;
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const path of canvas.querySelectorAll('path[data-handle]')){
+    const match=path.dataset.handle===handle;
+    path.style.stroke=match&&path.getAttribute('stroke')!=='none'?'#e45300':'';
+    path.style.fill=match&&path.getAttribute('fill')!=='none'?'#e45300':'';
+    if(match&&focus){
+      const b=path.getBoundingClientRect();
+      left=Math.min(left,b.left);top=Math.min(top,b.top);
+      right=Math.max(right,b.right);bottom=Math.max(bottom,b.bottom);
+    }
+  }
+  if(focus&&Number.isFinite(left)){
+    const inverse=canvas.getScreenCTM().inverse();
+    const center=new DOMPoint((left+right)/2,(top+bottom)/2).matrixTransform(inverse);
+    const size=Math.max((right-left)*inverse.a,(bottom-top)*inverse.d,drawing.bounds[2]/150);
+    view=[center.x-size*2,center.y-size*1.5,size*4,size*3];showView();
+  }
+}
+function searchCad(){
+  const query=$('cad-search').value.toLowerCase(),results=$('cad-results');
+  results.replaceChildren();
+  for(const [handle,label] of Object.entries(drawing.labels)){
+    const text=label.join(' · ')+' · #'+handle;
+    if(hidden.has(handle)&&!$('cad-hidden').checked)continue;
+    if(!text.toLowerCase().includes(query))continue;
+    const button=E('button',text);
+    button.style.cssText='display:block;width:100%;text-align:left;overflow-wrap:anywhere';
+    button.onclick=()=>selectCad(handle,true);
+    results.append(button);
+  }
+}
+function loadCad(){
+  finishDesign();selectedHandle=null;$('design').disabled=true;
+  drawing=D.sheets.find(s=>s.id===$('cad-sheet').value).cad;
+  hidden=new Set(drawing.hidden||[]);
+  const root=new DOMParser().parseFromString(drawing.svg,'image/svg+xml').documentElement;
+  const nested=V('svg',{viewBox:root.getAttribute('viewBox'),x:drawing.bounds[0],y:drawing.bounds[1],width:drawing.bounds[2],height:drawing.bounds[3]});
+  const styles=new Map();
+  for(const rule of Array.from(root.querySelectorAll('style'),s=>s.textContent).join(' ').matchAll(/\.(C\d+)\s*\{([^}]+)\}/g))styles.set(rule[1],rule[2]);
+  for(const path of root.querySelectorAll('path')){
+    const node=V('path',{d:path.getAttribute('d'),'data-handle':path.dataset.handle});
+    for(const entry of (styles.get(path.getAttribute('class'))||'').split(';')){
+      const [name,value]=entry.split(':').map(s=>s.trim());
+      if(['stroke','stroke-width','stroke-opacity','fill','fill-opacity'].includes(name)&&/^(none|#[a-f0-9]{6}|[0-9.]+)$/i.test(value))node.setAttribute(name,value);
+    }
+    node.setAttribute('fill-rule','evenodd');
+    if(hidden.has(node.dataset.handle)&&!$('cad-hidden').checked)node.style.display='none';
+    node.style.pointerEvents=drawing.labels[node.dataset.handle]?'visiblePainted':'none';
+    nested.append(node);
+  }
+  canvas.replaceChildren(nested);fitCad();
+  $('cad-info').textContent='Select a block or text';
+  $('cad-search').value='';searchCad();
+}
+$('open-cad').onclick=()=>{
+  const sheet=$('drawing-filter').value;
+  if(D.sheets.some(s=>s.id===sheet&&s.cad))$('cad-sheet').value=sheet;
+  viewer.showModal();loadCad();
+};
+$('cad-sheet').onchange=loadCad;
+$('cad-hidden').onchange=()=>{for(const path of canvas.querySelectorAll('path'))if(hidden.has(path.dataset.handle))path.style.display=$('cad-hidden').checked?'':'none';searchCad()};
+$('cad-search').oninput=searchCad;
+$('cad-close').onclick=()=>viewer.close();
+$('cad-fit').onclick=fitCad;
+$('cad-plus').onclick=()=>zoomCad(.5);
+$('cad-minus').onclick=()=>zoomCad(2);
+canvas.onwheel=e=>{
+  e.preventDefault();
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(canvas.getScreenCTM().inverse());
+  zoomCad(e.deltaY<0?.8:1.25,[p.x,p.y]);
+};
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,...view];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{
+  if(!drag)return;
+  const scale=canvas.getScreenCTM().a;
+  view[0]=drag[2]-(e.clientX-drag[0])/scale;
+  view[1]=drag[3]-(e.clientY-drag[1])/scale;showView();
+};
+canvas.onpointerup=e=>{
+  if(!drag)return;
+  const click=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4;
+  drag=null;
+  if(click&&placing){
+    const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(canvas.getScreenCTM().inverse());
+    Object.defineProperty(rule.ports,placing,{value:localPoint(point.x,-point.y),enumerable:true,configurable:true});
+    placing=false;$('port-name').value='';showSymbol();return;
+  }
+  const handles=document.elementsFromPoint(e.clientX,e.clientY).map(p=>p.dataset.handle).filter(h=>drawing.labels[h]);
+  const handle=handles.find(h=>drawing.labels[h][0]!=='INSERT')||handles[0];
+  if(click&&drawing.labels[handle])selectCad(handle,false);
+};
 $('review-sheet').onclick=()=>{const sheet=$('drawing-filter').value;if(!sheet){status('Select a drawing first.');return}window.open('/sheet-review?sheet='+encodeURIComponent(sheet),'_blank','noopener')};
 $('import-sheet-review').onclick=()=>{if(savedProject||actions.length){status('Save or discard pending link actions, then reopen the project.');return}importKind='sheet';$('file').click()};
 function renderLinks(){
