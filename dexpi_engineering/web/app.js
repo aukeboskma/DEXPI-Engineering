@@ -146,6 +146,7 @@ async function laadTekening(s, zelfde) {
   tekenLijst(); await laadPaneel(); teken();
 }
 const bestaat = k => k.soort === 'item' ? T.items.has(k.id) : k.soort === 'conn' ? T.conns.has(k.id) : k.soort === 'rep' ? T.nieuw.has(k.id) : true;
+const omtrek = i => i.kop ? [Math.min(i.bb[0], i.kop[0]), Math.min(i.bb[1], i.kop[1]), Math.max(i.bb[2], i.kop[2]), Math.max(i.bb[3], i.kop[3])] : i.bb;
 const mid = i => [(i.bb[0] + i.bb[2]) / 2, (i.bb[1] + i.bb[3]) / 2];
 const KNOOP = t => t === 'knoop' || t === 'eind' || t === 'grens';
 const label = i => !i ? '' : i.tag || (i.type === 'verwijzing' ? '→ ' + [i.ref?.tekening, i.ref?.code, i.ref?.naam].filter(Boolean).join(' ') : i.type === 'grens' ? i.opm : SO.types[i.type]?.naam || SO.intern[i.type] || i.type);
@@ -196,7 +197,7 @@ function schets() {
   }
   if (keuze) {
     g.strokeStyle = '#0b5cad'; g.lineWidth = 3 * px;
-    if (keuze.soort === 'item') { const i = T.items.get(keuze.id); if (i) { if (KNOOP(i.type)) { rond(...mid(i), 13 * px); g.stroke(); } else { const m = 5 * px; g.strokeRect(i.bb[0] - m, i.bb[1] - m, i.bb[2] - i.bb[0] + 2 * m, i.bb[3] - i.bb[1] + 2 * m); poortNamen(i, px); } } }
+    if (keuze.soort === 'item') { const i = T.items.get(keuze.id); if (i) { if (KNOOP(i.type)) { rond(...mid(i), 13 * px); g.stroke(); } else { const m = 5 * px, b = omtrek(i); g.strokeRect(b[0] - m, b[1] - m, b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m); poortNamen(i, px); } } }
     if (keuze.soort === 'rep' && T.nieuw.get(keuze.id)?.plek) { const [x, y] = T.nieuw.get(keuze.id).plek; g.strokeStyle = '#b35c00'; rond(x, y, Math.max(7, 26 * px)); g.stroke(); }
     if (keuze.soort === 'plek') { g.strokeStyle = '#b35c00'; rond(keuze.x, keuze.y, Math.max(7, 26 * px)); g.stroke(); }
   }
@@ -214,13 +215,14 @@ function pijl(c) {
 }
 // wat ligt er onder de muis?
 function opLijn(geom, x, y) { let b = [1e9, 0, 0]; for (let n = 1; n < geom.length; n++) { const [ax, ay] = geom[n - 1], [bx, by] = geom[n], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0, qx = ax + t * dx, qy = ay + t * dy, d = Math.hypot(x - qx, y - qy); if (d < b[0]) b = [d, qx, qy]; } return b; }
+const inVak = (b, x, y, m) => x >= b[0] - m && x <= b[2] + m && y >= b[1] - m && y <= b[3] + m;
 function raak(x, y, wat = 'alles') {
   const r = 11 / Z.k; let b = null; const beter = (d, o) => { if (d <= r && (!b || d < b.d)) b = {d, ...o}; };
   if (wat !== 'leiding') {
     for (const i of T.items.values()) if (KNOOP(i.type)) { const [a, c] = mid(i); beter(Math.hypot(a - x, c - y) * (i.type === 'knoop' ? 1.6 : .6), {soort:'item', id:i.id, x:a, y:c, type:i.type}); }
     if (Z.k > 3.2 || wat === 'punt' || keuze?.soort === 'item') for (const [i, l] of T.ports) if (Z.k > 3.2 || wat === 'punt' || keuze?.id === i) for (const p of l) beter(Math.hypot(p.x - x, p.y - y) * .8, {soort:'poort', id:i, poort:p.naam, x:p.x, y:p.y});
     if (b && (b.type !== 'knoop' || wat === 'punt')) return b; b = null;
-    let kl = 1e9; for (const i of T.items.values()) if (!KNOOP(i.type) && x >= i.bb[0] - 2 / Z.k && x <= i.bb[2] + 2 / Z.k && y >= i.bb[1] - 2 / Z.k && y <= i.bb[3] + 2 / Z.k) { const o = (i.bb[2] - i.bb[0]) * (i.bb[3] - i.bb[1]); if (o < kl) { kl = o; b = {soort:'item', id:i.id, x:mid(i)[0], y:mid(i)[1], type:i.type}; } }
+    let kl = 1e9; for (const i of T.items.values()) if (!KNOOP(i.type) && inVak(omtrek(i), x, y, 3 / Z.k)) { const o = (i.bb[2] - i.bb[0]) * (i.bb[3] - i.bb[1]); if (o < kl) { kl = o; b = {soort:'item', id:i.id, x:mid(i)[0], y:mid(i)[1], type:i.type}; } }
     if (b && kl < 4000) return b;
   }
   const vak = b; b = null;

@@ -38,6 +38,7 @@ TYPES: dict[str, tuple[str, str, str, tuple[str, ...] | None]] = {
     "condenspot": ("hulpstuk", "steam_trap", "Condenspot", None),
     "slang": ("hulpstuk", "flexible_hose", "Slang / compensator", None),
     "meethuis": ("hulpstuk", "other", "Instrumenthuis (Varivent)", None),
+    "sproeier": ("hulpstuk", "other", "Sproeibol (reiniging)", None),
     "monsterpunt": ("hulpstuk", "sample_point", "Monsterpunt", None),
     "ontluchting": ("hulpstuk", "relief_valve", "Ontluchting", None),
     "hulpstuk": ("hulpstuk", "other", "Hulpstuk (overig)", None),
@@ -53,6 +54,12 @@ def naam(t: str) -> str:
     return TYPES[t][2] if t in TYPES else INTERN.get(t, t)
 
 
+def vak(it: dict) -> list[float]:
+    """omtrek van het hele onderdeel: klephuis met bolle kop"""
+    b, k = it["bb"], it.get("kop")
+    return [min(b[0], k[0]), min(b[1], k[1]), max(b[2], k[2]), max(b[3], k[3])] if k else list(b)
+
+
 def cat(t: str) -> str:
     return TYPES[t][0] if t in TYPES else t
 
@@ -66,7 +73,13 @@ LAAG_MEDIUM = {
     "CP_Process_hide": "product", "CP_Polished water": "water", "04-LUCHT": "lucht", "CP_Process water thin": "water",
     "REINIGING": "cip", "NASPOEL": "water",
 }
-TAGLAGEN = {"CP_Item", "PJG_GEN - Equipement texte", "Tetra Pak - Tagname"}
+TAGLAGEN = {"CP_Item", "PJG_GEN - Equipement texte"}
+
+
+def is_taglaag(laag: str) -> bool:
+    """vaste taglagen, en lagen van leveranciers die op 'tagnaam' of 'tagname' eindigen"""
+    return laag in TAGLAGEN or bool(re.search(r"tagna(am|me)$", laag, re.I))
+
 
 BLOK: dict[str, str] = {}
 
@@ -77,11 +90,13 @@ def _b(type_: str, *namen: str) -> None:
 
 
 _b("decor", *("Isolatie Isolatie-5 Afschot Rev RevisionSymbRight RevisionSymbLeft F00001 F00003 F00007 FO0001 FO0003 FO0007 FO0029 "
-              "Fo0029 FO0004 FG0002 FG0004 FG0005 FG0007 FG0060 DRWRED FK0115 FK0040 FK0063 VALACTM A$C6BF34835 Capacity_block "
+              "Fo0029 FO0004 FG0002 FG0004 FG0005 FG0007 FG0060 DRWRED FK0115 FK0040 FK0013 VALACTM A$C6BF34835 Capacity_block "
               "TANK_MANHOLE_LKDC430_11646336993600 EXPANS SFLOMOT TPPCHEAD TPPC_A1 flow_CIP KEERROL Slang FG0006 Inhoud_block ITEM "
-              "Q230 Muur FG0016 FG0057 DRWARR Medium_block Eindkap A$C164D4FA2 INSGEN1 VALACTP PD SD GENCAA").split(),
-   "ISO ASSUMED NOZZLE", "VAT PID", "SPROEIER GEHEEL", "SPROEIER HALF", "flow CIP", "ISO Inlet-Outlet Flow Arrow",
-   "CONO Equipment Tag_block", "3. Seal water on pump")
+              "Q230 Muur FG0016 FG0057 DRWARR Medium_block Eindkap A$C164D4FA2 INSGEN1 VALACTP SD GENCAA").split(),
+   "ISO ASSUMED NOZZLE", "VAT PID", "flow CIP", "ISO Inlet-Outlet Flow Arrow",
+   "3. Seal water on pump")
+_b("demper", "PD")
+_b("sproeier", "SPROEIER GEHEEL", "SPROEIER HALF")
 _b("mixproof", "FK0008")
 _b("zitting", "FK0039", "FK0076")
 _b("vlinder", "FK0123", "FK0017", "FK0018", "Fk0121", "FK0019", "VALBUTHC")
@@ -91,7 +106,7 @@ _b("terugslag", "FK0042", "FK0043", "Fk0118")
 _b("naald", "FK0048")
 _b("veiligheid", "FK0054", "FK0111", "FK0110", "VALSPR", "VV")
 _b("drukregelaar", "FK0109")
-_b("regelklep", "Fk0032", "FK0106", "VALREGS", "Fk0120")
+_b("regelklep", "FK0063", "FK0032", "Fk0032", "FK0106", "VALREGS", "Fk0120")
 _b("magneet", "Fk0034")
 _b("monster", "FK0072", "FK0113", "sampling valve auto")
 _b("filter", "FE0006", "sterielfilter", "Filter", "Microport")
@@ -123,7 +138,8 @@ _b("tank", "phi_12567274710")
 _b("filter", "phi_12568160340")
 # blokken met een beweeglijke zitting: de lijnen in het symbool laten de ruststand zien
 ZITTINGBLOK = {"FK0039", "FK0076"}
-AANDRIJVING = {"FK0115", "VALACTM", "FK0040"}
+# bolle kop boven een klep: hoort bij het klephuis eronder
+AANDRIJVING = {"FK0115", "VALACTM", "VALACTP", "FK0040", "FK0013"}
 PIJLEN = {"F00001", "FO0001", "FO0029", "Fo0029"}
 
 
@@ -145,6 +161,8 @@ def herken(blok: str, attrs: dict[str, str], eigen: dict[str, str] | None = None
         return "verwijzing"
     if any("ConnectorNumber" in k for k in attrs):
         return "verwijzing"
+    if n.lower().endswith("tag_block"):
+        return "decor"
     if n.startswith("Instr"):
         return "instrument"
     if n.startswith("phi_"):

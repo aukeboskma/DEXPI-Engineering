@@ -108,6 +108,8 @@ def lees_dxf(pad: str, eigen_blokken: dict[str, str] | None = None) -> dict:
                 bb = [b.extmin.x, b.extmin.y, b.extmax.x, b.extmax.y]
             except Exception:
                 continue
+            # 'CV 100101' en 'CV100101' zijn dezelfde tag
+            tx = re.sub(r"^(m?[A-Z]{1,5}) (?=\d{6}[A-Z]?$)", r"\1", tx.strip())
             if tx.strip():
                 texts.append({"laag": laag, "text": tx.strip(), "bb": bb, "ins": (e.dxf.insert.x, e.dxf.insert.y), "rot": round(e.dxf.get("rotation", 0), 1),
                               "h": round(e.dxf.get("height", bb[3] - bb[1]) if t == "TEXT" else e.dxf.get("char_height", 2.5), 2)})
@@ -157,10 +159,10 @@ def _losse_symbolen(R: dict) -> None:
     # apparaat als losse lijnen: apparaattag in een omtrek
     soort = {"TA": "tank", "WW": "wisselaar", "CF": "centrifuge", "BF": "centrifuge", "PU": "pomp", "EH": "verwarmer", "WB": "vat"}
     blok = [i for i in ins if i["bb"] and S.cat(i["type"]) == "apparaat"]
-    tags = [t for t in texts if t["laag"] in S.TAGLAGEN and S.TAG.fullmatch(t["text"]) and t["text"][:2] in soort]
+    tags = [t for t in texts if S.is_taglaag(t["laag"]) and S.TAG.fullmatch(t["text"]) and t["text"][:2] in soort]
     if any(b["type"] == "centrifuge" for b in blok):
         tags = [t for t in tags if not re.fullmatch(r"CF\d{4}", t["text"])]
-    lijnen = [LineString(g["pts"]) for g in los if g["laag"] not in S.TAGLAGEN | {"CP_Text", "Verwijzing", "Annotation", "Kalibratie", "CP_Quest1"}]
+    lijnen = [LineString(g["pts"]) for g in los if not S.is_taglaag(g["laag"]) and g["laag"] not in {"CP_Text", "Verwijzing", "Annotation", "Kalibratie", "CP_Quest1"}]
     if not (lijnen and tags):
         return
     vl = unary_union([l.buffer(0.4) for l in lijnen])
@@ -258,7 +260,7 @@ def zijde(b, x, y) -> str:
 def _tags(R, SYM, metpoort):
     """tag <-> symbool, met leaders, passende soort en dichtstbijzijnde afstand"""
     texts = R["texts"]
-    tags = [t for t in texts if t["laag"] in S.TAGLAGEN and S.TAG.fullmatch(t["text"]) and not t["text"].startswith("PL")]
+    tags = [t for t in texts if S.is_taglaag(t["laag"]) and S.TAG.fullmatch(t["text"]) and not t["text"].startswith("PL")]
     tag: dict[str, str] = {}
     bron: dict[str, str] = {}
     for h, s in SYM.items():
@@ -311,6 +313,11 @@ def _tags(R, SYM, metpoort):
                 q = pijl[id(t)]
                 d = min(d, bbafst([q[0] - .5, q[1] - .5, q[0] + .5, q[1] + .5], s["bb"]))
             d += (0 if h in metpoort else 4) + (2 if c == "hulpstuk" else 0) + (8 if s["type"] == "onbekend" else 0)
+            # regelklep hoort bij CV; een PV of HV hoort juist bij de klep ernaast
+            if p == "CV":
+                d += 0 if s["type"] == "regelklep" else 14
+            elif s["type"] == "regelklep" and p in ("PV", "HV", "VV"):
+                d += 10
             if p == "F":
                 d += -3 if s["blok"] in ("FE0027", "FE0028") else 6 if c == "klep" else 0
             kand.append((d, 0, n, h))
@@ -507,6 +514,15 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             n2 = punt(v)
             if vorig != n2:
                 F.add_edge(vorig, n2, med=med)
+    # bolle kop bij het klephuis eronder zoeken
+    kop: dict[str, list] = {}
+    for a in R["ins"]:
+        if a["blok"] in S.AANDRIJVING and a["bb"]:
+            ax, ay = (a["bb"][0] + a["bb"][2]) / 2, (a["bb"][1] + a["bb"][3]) / 2
+            best = min(((bbafst(s["bb"], a["bb"]), h) for h, s in SYM.items() if S.cat(s["type"]) == "klep"
+                        and min(abs((s["bb"][0] + s["bb"][2]) / 2 - ax), abs((s["bb"][1] + s["bb"][3]) / 2 - ay)) < 1.6), default=(9, None))
+            if best[0] < 3.5:
+                kop[best[1]] = a["bb"]
     tag, tagbron, inst, bol2, over = _tags(R, SYM, {h for h, p in poorten.items() if p})
 
     # ---- onderdelen en poortnamen
@@ -547,10 +563,14 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
                         pp.append({"item": sid(h), "naam": n, "x": round(s["ins"][0] + lx * math.cos(a) - ly * math.sin(a), 2),
                                    "y": round(-(s["ins"][1] + lx * math.sin(a) + ly * math.cos(a)), 2), "medium": None, "vrij": 1})
         t = s["type"]
+        if (tag.get(h) or "").startswith("CV") and t in ("zitting", "vlinder", "afsluiter_auto"):
+            t = "regelklep"  # de tag zegt dat hij regelt
         if t == "zitting" and sum(p["medium"] != "signaal" for p in pp) > 2:
             t = "omschakel"
         it = {"id": sid(h), "sheet": sheet, "type": t, "tag": tag.get(h), "blok": s["blok"], "bb": flip(b), "rot": s["rot"],
               "attrs": {k: v for k, v in s["attrs"].items() if v and v.strip(" .")}, "opm": s.get("opm") or tagbron.get(h) or ""}
+        if h in kop:
+            it["kop"] = flip(kop[h])
         if t == "verwijzing":
             it["ref"] = parse_verwijzing(s["attrs"])
             it["ref"]["richting"] = _vlagrichting(s, [q for g in bgeo[h] for q in g], pl[0]["xy"] if pl else None)

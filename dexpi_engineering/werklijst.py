@@ -115,6 +115,8 @@ def controle(p: Project, sheet: str | None = None) -> list[dict]:
                 zet(i, "Klep niet compleet aangesloten", f"{S.naam(i['type'])}: {n} van minstens 2 poorten aangesloten.")
             elif i["type"] == "mixproof" and n < 3 or i["type"] not in ("mixproof", "omschakel", "monster", "zitting", "regelklep", "drukregelaar") and n > 2 or n > 4:
                 zet(i, "Ongewoon aantal poorten", f"{S.naam(i['type'])} met {n} aansluitingen. Klopt de soort?")
+            if i["type"] == "regelklep" and n and f"{i['id']}|ACT" not in p.ports:
+                zet(i, "Regelklep zonder stuursignaal", "Er komt geen signaal op de bolle kop aan.")
             if not i.get("tag") and i["type"] in ("mixproof", "omschakel", "zitting", "vlinder", "regelklep") and n:
                 zet(i, "Klep zonder tag", S.naam(i["type"]))
         if i.get("tag") and len(dub.get(i["tag"], ())) > 1 and i["type"] in S.TYPES:

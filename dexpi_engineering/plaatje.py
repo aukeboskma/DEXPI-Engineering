@@ -65,7 +65,8 @@ def png(p: Project, sheet: str, bb=None, breed: int = 1400) -> bytes:
         elif it["type"] == "knoop":
             d.ellipse([q[0] - 2.5, q[1] - 2.5, q[0] + 2.5, q[1] + 2.5], fill="black")
         elif it["type"] in S.TYPES:
-            a, b = P(it["bb"][:2]), P(it["bb"][2:])
+            v = S.vak(it)
+            a, b = P(v[:2]), P(v[2:])
             d.rectangle([*a, *b], outline="#2962ff", width=1)
             for r in p.poortlijst(i):
                 z = P((r["x"], r["y"]))

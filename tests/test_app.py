@@ -220,3 +220,35 @@ def test_blok_met_tanknaam_is_tank():
     from dexpi_engineering.soorten import herken
     assert herken("TA900100", {}) == herken("Voorbeeldtank 100L", {}) == "tank"
     assert herken("Tankwagen", {}) != "tank"
+
+
+def test_regelklep_met_bolle_kop(tmp_path):
+    d = ezdxf.new()
+    for n in ("CP_Process", "CP_Electric", "CP_Item", "Leverancier - Tagnaam"):
+        d.layers.add(n)
+    huis = lambda b: b.add_lwpolyline([(-2.5, -2.5), (2.5, -2.5), (2.5, 5), (-2.5, 5)], close=True)
+    huis(d.blocks.new("VALREGS"))
+    d.blocks.new("VALACTM").add_lwpolyline([(-2.5, 0), (2.5, 0), (0, 2.5)], close=True)
+    b = d.blocks.new("FK0063")  # huis en kop in één blok
+    huis(b)
+    b.add_line((0, 5), (0, 7.5))
+    b.add_lwpolyline([(-2.5, 7.5), (2.5, 7.5), (0, 10)], close=True)
+    m = d.modelspace()
+    for x, blok, tag, laag in ((50, "VALREGS", "CV900101", "CP_Item"), (150, "FK0063", "CV 900102", "Leverancier - Tagnaam")):
+        m.add_blockref(blok, (x, 0))
+        m.add_lwpolyline([(x - 40, 0), (x - 2.5, 0)], dxfattribs={"layer": "CP_Process"})
+        m.add_lwpolyline([(x + 2.5, 0), (x + 40, 0)], dxfattribs={"layer": "CP_Process"})
+        m.add_lwpolyline([(x - 20, 8.75), (x - 2.5, 8.75)], dxfattribs={"layer": "CP_Electric"})
+        m.add_text(tag, height=2.5, dxfattribs={"layer": laag, "insert": (x - 6, 14)})
+    m.add_blockref("VALACTM", (50, 7.5))
+    d.saveas(tmp_path / "9005_Regelklep_Rev1.dxf")
+    p = Project()
+    M = inlezen.verwerk({"pad": str(tmp_path / "9005_Regelklep_Rev1.dxf"), "nr": "9005", "titel": "x", "rev": 1, "naam": "x"}, {})
+    assert "fout" not in M, M
+    p.laad_sheet(M["kop"], M["items"], M["ports"], M["conns"], [], b"{}")
+    for tag in ("CV900101", "CV900102"):
+        k = p.item(tag)
+        assert k["type"] == "regelklep"
+        assert {q["naam"]: q["medium"] for q in p.poortlijst(k["id"])} == {"L": "product", "R": "product", "ACT": "signaal"}
+        from dexpi_engineering.soorten import vak
+        assert vak(k)[1] <= -9.9  # bolle kop hoort bij het onderdeel, dus ook aan te klikken

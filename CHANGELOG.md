@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.0.1 (28-12-2026)
+
+- Regelkleppen: blok met huis en bolle kop wordt herkend (werd overgeslagen). De bolle kop hoort nu bij de klep en is aan te klikken; het stuursignaal zit op poort ACT.
+- CV-tags komen op de regelklep en niet meer op de klep ernaast.
+- Tags met een spatie ("CV 900101") en tags op leverancierslagen worden gelezen.
+- Sproeibollen en pulsatiedempers worden herkend.
+- Nieuwe controle: regelklep zonder stuursignaal.
+
 ## 1.0.0 (28-12-2026)
 
 Opnieuw opgebouwd; vervangt 0.9.0-beta.
