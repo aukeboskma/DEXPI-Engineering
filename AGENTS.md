@@ -1,6 +1,6 @@
 # Working in this repository
 
-This repository contains the standalone DEXPI Engineering / P&ID converter for eventual Skipper integration. Both human and automated contributors use these rules.
+This repository contains the standalone DEXPI Engineering / P&ID converter. Both human and automated contributors use these rules.
 
 ## Git workflow
 - Develop each feature or fix on a branch based on the latest main.

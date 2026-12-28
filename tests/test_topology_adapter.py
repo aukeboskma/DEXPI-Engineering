@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from skipper_pid.topology_adapter import bridge, export_topology
+from dexpi_engineering.topology_adapter import bridge, export_topology
 
 
 def fixture():
