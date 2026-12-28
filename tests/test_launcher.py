@@ -8,10 +8,12 @@ from unittest.mock import patch
 
 from dexpi_engineering.launcher import LocalSession, demo_paths, main, review_target
 
+DEMO = Path(__file__).resolve().parents[1] / "examples" / "parallel-routes"
+
 
 class LauncherTests(unittest.TestCase):
     def test_demo_loopback_and_unique_review_output(self):
-        p, m = demo_paths()
+        p, m = DEMO / "project.json", DEMO / "matrix.json"
         original = (p.read_bytes(), m.read_bytes())
         with TemporaryDirectory() as t:
             first, second = review_target(t), review_target(t)
@@ -30,7 +32,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(original, (p.read_bytes(), m.read_bytes()))
 
     def test_invalid_project_does_not_create_output(self):
-        p, _ = demo_paths()
+        p = DEMO / "project.json"
         with TemporaryDirectory() as t:
             bad = Path(t) / "bad.json"
             bad.write_text(json.dumps({}), encoding="utf-8")
@@ -39,6 +41,14 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(list(Path(t).iterdir()), [bad])
             with self.assertRaisesRegex(ValueError, "existing folder"):
                 LocalSession(p, None, Path(t)/"missing")
+
+    def test_frozen_demo_resolves_next_to_executable(self):
+        import shutil
+        with TemporaryDirectory() as t:
+            base = Path(t)
+            shutil.copytree(DEMO, base / "demo")
+            with patch("dexpi_engineering.launcher.sys.frozen", True, create=True), patch("dexpi_engineering.launcher.sys.executable", str(base / "DEXPI-Engineering.exe")):
+                self.assertEqual(demo_paths(), (base / "demo" / "project.json", base / "demo" / "matrix.json"))
 
     def test_arguments_dispatch_only_to_cli(self):
         with patch("dexpi_engineering.cli.main", return_value=2) as cli, patch("dexpi_engineering.launcher.desktop") as ui:
