@@ -33,7 +33,7 @@ def export_inventory(result, target):
             plant.pipingNetworkSystems.append(c.PipingNetworkSystem(id=f"{oid}_system", segments=[segment]))
         else:
             raise ValueError(f"Unknown category: {obj['category']}")
-    model = c.EngineeringModel(id=f"draft_{scope}_engineering", conceptualModel=plant, originatingSystemName="Skipper P&ID converter (draft inventory)")
+    model = c.EngineeringModel(id=f"draft_{scope}_engineering", conceptualModel=plant, originatingSystemName="DEXPI Engineering P&ID converter (draft inventory)")
     xml = DexpiXmlSerializer().export_to_string(model)
     target = Path(target)
     target.write_text(xml, encoding="utf-8")

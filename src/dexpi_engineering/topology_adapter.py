@@ -53,7 +53,7 @@ def bridge(model, shell, source_id):
         return f"{kind}_{scope}_{sha256(original.encode()).hexdigest()[:24]}"
     plant = c.PlantModel(id=uid("plant",str(model["sheet"])))
     m = c.EngineeringModel(id=uid("draft",str(model["sheet"])), conceptualModel=plant,
-                           originatingSystemName="Skipper P&ID bridge (draft)")
+                           originatingSystemName="DEXPI Engineering P&ID bridge (draft)")
     ledger = {"schema_version": 1, "status": "draft", "objects": {}, "ports": [],
               "connections": [], "findings": [], "excluded": []}
     findings = ledger["findings"]

@@ -12,7 +12,7 @@ from .report import report
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="skipper-pid")
+    parser = argparse.ArgumentParser(prog="dexpi-engineering")
     sub = parser.add_subparsers(dest="action", required=True)
     inspect = sub.add_parser("inspect", help="List DXF layers, blocks and attributes")
     inspect.add_argument("drawing", type=Path)
@@ -29,8 +29,32 @@ def main(argv=None):
     bridge.add_argument("--context", type=Path, action="append", default=[], help="Optional original context JSON; repeat as needed")
     bridge.add_argument("--geometry", type=Path, help="Optional CAD geometry JSON to create an offline review")
     bridge.add_argument("--out", type=Path, required=True)
+    editor = sub.add_parser("editor", help="Generate an offline connection editor")
+    editor.add_argument("context_file", type=Path)
+    editor.add_argument("--ledger", type=Path, required=True)
+    editor.add_argument("--geometry", type=Path)
+    editor.add_argument("--out", type=Path, required=True)
+    for name in ("validate-corrections", "apply-corrections"):
+        review = sub.add_parser(name, help="Validate a revision-bound correction proposal")
+        review.add_argument("context_file", type=Path)
+        review.add_argument("proposal", type=Path)
+        if name == "apply-corrections":
+            review.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.action == "editor":
+            from .topology_adapter import read_json
+            from .connection_editor import write_editor
+            write_editor(args.out, read_json(args.context_file), read_json(args.ledger),
+                         read_json(args.geometry) if args.geometry else [])
+            return 0
+        if args.action in ("validate-corrections", "apply-corrections"):
+            from .topology_adapter import read_json
+            from .corrections import validate_and_export
+            result = validate_and_export(read_json(args.context_file), read_json(args.proposal),
+                                         getattr(args, "out", None))
+            print(json.dumps(result, indent=2))
+            return 2 if result["findings"] or result["dexpi_validation"] or result["remaining_open_ends"] else 0
         if args.drawing.suffix.lower() != ".dxf" or args.drawing.stat().st_size > 100*1024*1024:
             raise ValueError("Expected a DXF file of at most 100 MiB")
         if args.action == "bridge":

@@ -7,9 +7,9 @@ from xml.etree import ElementTree as ET
 
 import ezdxf
 
-from skipper_pid.extract import extract, inventory, load_rules
-from skipper_pid.cli import main
-from skipper_pid.report import report
+from dexpi_engineering.extract import extract, inventory, load_rules
+from dexpi_engineering.cli import main
+from dexpi_engineering.report import report
 
 ROOT = Path(__file__).resolve().parents[1]
 RULES = ROOT / "examples/rules.json"
@@ -182,7 +182,7 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(main(args),1)
 
     @unittest.skipUnless(importlib.util.find_spec("pydexpi"), "optional DEXPI adapter")
-    def test_actual_dexpi_xml_and_skipper_shape(self):
+    def test_actual_dexpi_xml_and_inventory_shape(self):
         out=self.root/"out"
         self.assertEqual(main(["convert",str(DEMO),"--rules",str(RULES),"--out",str(out),"--dexpi-inventory"]),0)
         root=ET.parse(out/"draft-inventory.xml").getroot()
@@ -194,8 +194,8 @@ class ConverterTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("pydexpi"), "optional DEXPI adapter")
     def test_reference_match_and_difference(self):
-        from skipper_pid.dexpi import export_inventory
-        from skipper_pid.reference import compare_reference
+        from dexpi_engineering.dexpi import export_inventory
+        from dexpi_engineering.reference import compare_reference
         original = self.convert()
         xml = self.root / "ref.xml"
         export_inventory(original, xml)

@@ -100,7 +100,7 @@
       </Object>
     </Components>
     <Data property="OriginatingSystemName">
-      <String>Skipper P&amp;ID converter (draft inventory)</String>
+      <String>DEXPI Engineering P&amp;ID converter (draft inventory)</String>
     </Data>
     <Data property="OriginatingSystemVendorName">
       <String>Process Intelligence Research, TU Delft</String>

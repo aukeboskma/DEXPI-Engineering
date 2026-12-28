@@ -1,0 +1,105 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const D=JSON.parse($('data').textContent), svg=$('svg');
+const namespace='http://www.w3.org/2000/svg';
+const element=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);return e};
+const V=(tag,attrs)=>{const e=document.createElementNS(namespace,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const byOpen=new Map(D.opens.map(o=>[o.id,o])), byEdge=new Map(D.edges.map(e=>[e.id,e]));
+const key=p=>JSON.stringify([p.item,p.port]), byPort=new Map(D.ports.map(p=>[key(p),p]));
+const palette=['#1777a6','#0c997f','#a568be','#c66d28','#5579cc','#b94d60','#718e36','#815e43','#677888'];
+const colors=new Map([...new Set(D.edges.map(e=>e.medium))].sort().map((m,i)=>[m,palette[i%palette.length]]));
+const identity=Object.fromEntries(['format','schema_version','sheet','source_id','base_sha256'].map(k=>[k,D[k]]));
+let actions=[], active=null, target=null, route=[], counter=0;
+function proposal(){return {...identity,status:'proposed',actions}}
+function check(list){
+  const reserved=new Set(), edited=new Set(), ports=new Set(), ids=new Set();
+  for(const a of list){
+    if(typeof a.id!=='string'||!a.id||a.id.length>100||ids.has(a.id)||typeof a.note!=='string'||!a.note.trim()||a.note.length>4000)throw Error('Unique action ID and review reason required.');
+    ids.add(a.id);const s=byOpen.get(a.source);
+    if(!s||reserved.has(s.id))throw Error('Open end is unavailable.');
+    reserved.add(s.id);
+    if(a.kind==='intentional')continue;
+    if(a.kind!=='connect'||!s.editable||edited.has(s.edge))throw Error('Ambiguous geometry or multiple edits to one edge.');
+    edited.add(s.edge);
+    if(!Array.isArray(a.waypoints)||a.waypoints.length>100||a.waypoints.some(p=>!Array.isArray(p)||p.length!==2||p.some(x=>!Number.isFinite(x))))throw Error('Invalid route.');
+    const t=a.target;
+    if(t.kind==='port'){
+      const k=key(t),p=byPort.get(k);
+      if(!p||p.used||p.medium!==s.medium||ports.has(k))throw Error('Port is occupied or incompatible.');
+      if(p.item===byEdge.get(s.edge)[s.side==='from'?'to':'from'].item)throw Error('Self-loop is unsupported.');
+      ports.add(k);
+    }else if(t.kind==='open'){
+      const o=byOpen.get(t.id);
+      if(!o||!o.editable||o.medium!==s.medium||reserved.has(o.id)||edited.has(o.edge))throw Error('Open target is unavailable or incompatible.');
+      reserved.add(o.id);edited.add(o.edge);
+    }else if(t.kind==='pipe'){
+      const e=byEdge.get(t.id);
+      if(!e||!e.editable||e.medium!==s.medium||e.medium==='signal'||edited.has(e.id)||['from','to'].some(k=>e[k].item.startsWith('OPEN:')))throw Error('Pipe is unavailable or incompatible.');
+      if(!Number.isInteger(t.segment)||t.segment<0||t.segment>=e.points.length-1||!Number.isFinite(t.t)||t.t<0||t.t>1)throw Error('Invalid branch location.');
+      const len=p=>p.slice(1).reduce((sum,q,i)=>sum+dist(p[i],q),0),q=targetPoint(t);
+      if(Math.min(len([...e.points.slice(0,t.segment+1),q]),len([q,...e.points.slice(t.segment+1)]))<.1)throw Error('Select an interior pipe point.');
+      edited.add(e.id);
+    }else throw Error('Unknown target kind.');
+  }
+  return reserved;
+}
+function targetPoint(t){
+  if(t.kind==='port')return byPort.get(key(t)).xy;
+  if(t.kind==='open')return byOpen.get(t.id).xy;
+  const p=byEdge.get(t.id).points,a=p[t.segment],b=p[t.segment+1];return a.map((v,i)=>v+(b[i]-v)*t.t);
+}
+function targetLabel(t){return t.kind==='port'?t.item+' / '+t.port:t.kind==='open'?t.id:'Branch on '+t.id}
+function candidate(t){return {id:'candidate',kind:'connect',source:active.id,target:t,waypoints:route,note:'Preview'}}
+function allowed(t){try{check([...actions,candidate(t)]);return true}catch{return false}}
+function message(s){$('status').textContent=s}
+function pick(t){if(!active)return;try{check([...actions,candidate(t)]);target=t;render();message('Target selected. Enter the review reason and add the proposal.')}catch(e){message(e.message)}}
+function select(o){active=o;target=null;route=[];$('note').value='';if(o.xy){const w=Math.min(initial[2],100),h=Math.min(initial[3],75);vb=[o.xy[0]-w/2,-o.xy[1]-h/2,w,h];update()}render()}
+function poly(pts){return pts.map(p=>p[0]+','+-p[1]).join(' ')}
+const all=D.edges.flatMap(e=>e.points).concat(D.ports.map(p=>p.xy),D.opens.filter(o=>o.xy).map(o=>o.xy));
+const bounds=all.length?all:[[0,0],[100,100]];
+const minX=Math.min(...bounds.map(p=>p[0])),maxX=Math.max(...bounds.map(p=>p[0])),minY=Math.min(...bounds.map(p=>-p[1])),maxY=Math.max(...bounds.map(p=>-p[1]));
+const initial=[minX-10,minY-10,maxX-minX+20,maxY-minY+20];let vb=initial.slice();
+function update(){svg.setAttribute('viewBox',vb.join(' '))}
+function screenPoint(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return [q.x,-q.y]}
+function nearest(pts,p){let best=null;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(!l)continue;const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)),q=[a[0]+t*dx,a[1]+t*dy],d=dist(p,q);if(!best||d<best.d)best={segment:i,t,d}}return best}
+function marker(p,cls,title,click){const c=V('circle',{cx:p[0],cy:-p[1],r:1.8,class:cls,tabindex:'0','aria-label':title});const t=V('title',{});t.textContent=title;c.append(t);c.onclick=e=>{e.stopPropagation();click()};c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click()}};svg.append(c)}
+function render(){
+  const done=check(actions),handled=new Set([...done,...D.opens.filter(o=>o.intentional).map(o=>o.id)]);
+  $('sheet').textContent='Sheet '+D.sheet+' · Draft connection review';
+  $('metrics').replaceChildren();for(const [title,n] of [['Open ends',D.opens.length],['Reviewed',handled.size],['Pending',D.opens.length-handled.size],['Partial XML pipes',D.summary.mapped_partial]]){const m=element('div');m.className='metric';m.append(element('strong',n),element('span',title));$('metrics').append(m)}
+  $('issues').replaceChildren();for(const o of D.opens){const b=element('button',o.id);b.className='issue'+(handled.has(o.id)?' done':'')+(active?.id===o.id?' active':'');b.append(element('small',o.medium+' · '+(done.has(o.id)?'Proposed':o.intentional?'Previously intentional':o.editable?'Open':'Geometry uncertain')));b.onclick=()=>select(o);$('issues').append(b)}
+  $('findings').replaceChildren();for(const f of D.findings){if(f.code==='unmapped_physical_endpoint'&&f.endpoint.item.startsWith('OPEN:'))continue;const d=element('div',f.code.replaceAll('_',' ')+' · '+(f.connection||f.item||f.node_id||''));d.className='finding';$('findings').append(d)}
+  svg.replaceChildren();
+  if($('cad').checked)for(const g of D.geometry)if(g.pts?.length>1)svg.append(V('polyline',{points:poly(g.pts),fill:'none',stroke:'#9ba7b0','stroke-width':.45,'vector-effect':'non-scaling-stroke','pointer-events':'none'}));
+  const medium=$('medium').value;
+  for(const e of D.edges){if(e.points.length<2||(medium&&e.medium!==medium))continue;const p=V('polyline',{points:poly(e.points),class:'pipe',stroke:colors.get(e.medium),opacity:e.editable?1:.45});const t=V('title',{});t.textContent=e.id+' · '+e.medium;p.append(t);p.onclick=ev=>{ev.stopPropagation();if($('waypoint').checked){route.push(screenPoint(ev));render();return}const n=nearest(e.points,screenPoint(ev));if(n)pick({kind:'pipe',id:e.id,segment:n.segment,t:n.t})};svg.append(p)}
+  for(const [id,o] of Object.entries({...D.items,...D.instruments})){if(!o.bb)continue;const t=V('text',{x:(o.bb[0]+o.bb[2])/2,y:-o.bb[3]-1,'font-size':2.2,'text-anchor':'middle',class:'tag'});t.textContent=o.tag||id;svg.append(t)}
+  for(const a of [...actions,...(active&&target?[candidate(target)]:[])])if(a.kind==='connect'){const o=byOpen.get(a.source);svg.append(V('polyline',{points:poly([o.xy,...a.waypoints,targetPoint(a.target)]),class:'proposal'}))}
+  if(active&&route.length&&!target)svg.append(V('polyline',{points:poly([active.xy,...route]),class:'proposal'}));
+  for(const o of D.opens){if(!o.xy||(medium&&o.medium!==medium))continue;marker(o.xy,'open'+(active?.id===o.id?' selected':'')+(handled.has(o.id)?' done':''),o.id,()=>active&&active.id!==o.id&&allowed({kind:'open',id:o.id})?pick({kind:'open',id:o.id}):select(o))}
+  if(active)for(const p of D.ports){const t={kind:'port',item:p.item,port:p.port};if(allowed(t))marker(p.xy,'port',targetLabel(t),()=>pick(t))}
+  $('details').textContent=active?active.id+' · '+active.medium:'Select an open end from the list or drawing.';
+  $('controls').hidden=!active;$('target-info').textContent=target?targetLabel(target):'Select a compatible port, open end or interior pipe point.';
+  $('connect').disabled=!active||!target||!allowed(target);$('intentional').disabled=!active||done.has(active.id);
+  $('candidates').replaceChildren();
+  if(active?.xy){const candidates=[...D.ports.map(p=>({kind:'port',item:p.item,port:p.port})),...D.opens.map(o=>({kind:'open',id:o.id}))].filter(allowed).sort((a,b)=>dist(active.xy,targetPoint(a))-dist(active.xy,targetPoint(b))).slice(0,8);
+  if(candidates.length)$('candidates').append(element('p','Nearest compatible targets (distance only, not verified):'));
+  for(const t of candidates){const b=element('button',targetLabel(t)+' · '+dist(active.xy,targetPoint(t)).toFixed(1));b.className='candidate'+(JSON.stringify(t)===JSON.stringify(target)?' selected':'');b.onclick=()=>pick(t);$('candidates').append(b)}}
+  $('history').replaceChildren();for(const a of actions){const d=element('div',a.source+' → '+(a.kind==='intentional'?'Intentionally open':targetLabel(a.target)));d.className='finding';$('history').append(d)}
+  $('validation').textContent=actions.length?'Local proposal checks passed for '+actions.length+' action(s). Strict DEXPI validation is still required.':'No proposals yet. Export and run the Python validator for strict DEXPI verification.';
+  $('validation').className='alert'+(actions.length?' success':'');$('undo').disabled=!actions.length;
+  update();
+}
+function add(kind){try{const a={id:'review-'+Date.now()+'-'+(++counter),kind,source:active.id,note:$('note').value};if(kind==='connect'){a.target=target;a.waypoints=route.slice()}check([...actions,a]);actions.push(a);active=null;target=null;route=[];render();message('Proposal recorded. Source model unchanged.')}catch(e){message(e.message)}}
+$('connect').onclick=()=>add('connect');$('intentional').onclick=()=>add('intentional');
+$('undo').onclick=()=>{actions.pop();render();message('Last action removed.')};
+$('clear-route').onclick=()=>{route=[];render()};$('export').onclick=()=>{const blob=new Blob([JSON.stringify(proposal(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download='connection-proposal.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message('Proposal exported. Run validate-corrections or apply-corrections.')};
+$('import').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const p=JSON.parse(await $('file').files[0].text());for(const k of Object.keys(identity))if(p[k]!==identity[k])throw Error('Proposal belongs to another source revision.');if(p.status!=='proposed'||!Array.isArray(p.actions))throw Error('Invalid proposal.');check(p.actions);actions=p.actions;active=null;target=null;route=[];render();message('Proposal imported.')}catch(e){message(e.message)}finally{$('file').value=''}};
+for(const m of colors.keys()){const o=element('option',m);o.value=m;$('medium').append(o)}
+$('medium').onchange=render;$('cad').onchange=render;
+function zoom(f){vb=[vb[0]+vb[2]*(1-f)/2,vb[1]+vb[3]*(1-f)/2,vb[2]*f,vb[3]*f];update()}
+$('plus').onclick=()=>zoom(.75);$('minus').onclick=()=>zoom(1.33);$('fit').onclick=()=>{vb=initial.slice();update()};
+svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.85:1.18)},{passive:false});
+let drag=null,moved=false;svg.onpointerdown=e=>{if(e.target!==svg)return;drag=[e.clientX,e.clientY,...vb];moved=false;svg.setPointerCapture?.(e.pointerId)};svg.onpointermove=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>3)moved=true;const r=svg.getBoundingClientRect(),s=Math.min(r.width/drag[4],r.height/drag[5]);if(s>0&&moved){vb=[drag[2]-(e.clientX-drag[0])/s,drag[3]-(e.clientY-drag[1])/s,drag[4],drag[5]];update()}};svg.onpointerup=()=>drag=null;svg.onpointercancel=()=>drag=null;svg.onclick=e=>{if(!moved&&active&&$('waypoint').checked){route.push(screenPoint(e));render()}moved=false};
+render();
