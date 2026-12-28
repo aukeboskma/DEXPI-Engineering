@@ -1,4 +1,4 @@
-# DEXPI Engineering — 0.6.0
+# DEXPI Engineering — 0.7.0-beta.1
 
 A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, review missing connections in a browser, connect drawings into a revisioned project, define activation matrices, trace expected routes, and expose read-only context through MCP.
 
@@ -278,6 +278,21 @@ Technical streams rotate at 2 MiB with five backups **per process session**, so 
 
 ## Windows portable build
 
+For published builds, download the **Windows x64 ZIP** and SHA-256 checksum
+from [GitHub Releases](https://github.com/aukeboskma/DEXPI-Engineering/releases).
+Pre-releases are intended for engineering evaluation. Extract the ZIP and open
+`DEXPI-Engineering.exe`; Python is not required for normal use.
+
+Release maintainers: update the package version in `pyproject.toml`, open
+and merge a reviewed pull request, and create a matching annotated tag from
+the merged commit. For example, package version `0.7.0b1` corresponds to
+`v0.7.0-beta.1`; stable version `1.0.0` corresponds to `v1.0.0`.
+Optionally add English notes at `docs/releases/<tag>.md`.
+Tag pushes trigger Windows build, frozen smoke tests and JavaScript editor
+tests. The workflow publishes a release only after successful checks and
+checksum verification, marking alpha, beta and release candidates as
+pre-releases. Existing release assets are never overwritten by the workflow.
+
 The **Windows portable build** GitHub Actions workflow produces an unsigned
 Windows x64 development artifact. Download the artifact from a successful run,
 extract the inner ZIP and keep the complete `DEXPI-Engineering` directory together.
@@ -316,7 +331,8 @@ Excel, DEXPI and MCP smoke tests pass. See `README.txt` inside the ZIP.
 The build is unsigned; verify the checksum and follow organizational application
 approval procedures. No automatic update service, installer, signing or public
 release is configured. Review project and bundled dependency licenses before
-public redistribution. The artifact is retained for 30 days.
+public redistribution. CI artifacts are retained for 30 days; published release
+assets remain available unless the release is removed.
 
 ## Development
 
