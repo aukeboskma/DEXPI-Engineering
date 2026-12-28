@@ -59,7 +59,8 @@ def validate_matrix(project, matrix):
     validate_specs(project,matrix)
     from .isolation import validate_isolation
     validate_isolation(project,matrix)
-    return {"status":"draft","route_checks":len(matrix.get("route_checks",[])),"sequences":len(sequences),"steps":sum(len(s["steps"]) for s in matrix["sequences"])}
+    return {"status":"draft","route_checks":len(matrix.get("route_checks",[])),"isolation_checks":len(matrix.get("isolation_checks",[])),
+            "feedback_mappings":len(matrix.get("feedback_mappings",[])),"sequences":len(sequences),"steps":sum(len(s["steps"]) for s in matrix["sequences"])}
 
 
 def selections(project, matrix, selected):

@@ -117,6 +117,7 @@ def run_checks(project,matrix):
             emit("route_case_checked","INFO" if status=="pass" else "WARNING",outcome=status,findings=len(missing)+len(unexpected)+int(unexpected_connectivity))
             results.append({"check_id":check["id"],"name":check["name"],"case_id":case["id"],"status":status,
                             "selected_steps":case["selected_steps"],"expected_legs":case["expected_legs"],
+                            "start":check["start"],"end":check["end"],"medium":check["medium"],
                             "calculated_legs":calculated,"partial_legs":partial,
                             "missing_edges":[unpack(k) for k in sorted(missing)],
                             "unexpected_edges":[unpack(k) for k in sorted(unexpected)],

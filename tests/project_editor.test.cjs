@@ -108,3 +108,12 @@ test('independent feedback mapping and history timeline switches coverage',async
   assert.equal(d.querySelectorAll('#replay-drawings .highlight').length,0);
  }finally{close()}
 });
+test('changing route selection invalidates old highlighted coverage',async()=>{
+ const {q,d,close}=setup(true);
+ try{
+  q('#show-route').click();await q('#trace').onclick();assert.equal(d.querySelectorAll('#route-drawings .highlight').length,2);
+  q('#route-end').selectedIndex=1;q('#route-end').onchange();
+  assert.equal(d.querySelectorAll('#route-drawings .highlight').length,0);
+  assert.match(q('#route-result').textContent,/Trace the current selection/);
+ }finally{close()}
+});
