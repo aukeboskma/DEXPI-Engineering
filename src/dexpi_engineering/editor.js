@@ -14,7 +14,7 @@ let actions=[], active=null, target=null, route=[], counter=0;
 let validationKey=null, validationSequence=0, saved=false, applying=false;
 function proposal(){return {...identity,status:'proposed',actions}}
 function check(list){
-  const reserved=new Set(), edited=new Set(), ports=new Set(), ids=new Set();
+  const exclusive=new Set(), reserved=new Set(), edited=new Set(), ports=new Set(), ids=new Set();
   for(const a of list){
     if(typeof a.id!=='string'||!a.id||a.id.length>100||ids.has(a.id)||(a.note!==undefined&&(typeof a.note!=='string'||a.note.length>4000)))throw Error('Invalid action ID or note.');
     if(a.kind==='intentional'&&!a.note?.trim())throw Error('Review reason required for an intentional open end.');
@@ -22,7 +22,11 @@ function check(list){
     if(!s||reserved.has(s.id))throw Error('Open end is unavailable.');
     reserved.add(s.id);
     if(a.kind==='intentional')continue;
-    if(a.kind!=='connect'||!s.editable||edited.has(s.edge))throw Error('Ambiguous geometry or multiple edits to one edge.');
+    if(a.kind!=='connect'||!s.editable||exclusive.has(s.edge))throw Error('Ambiguous geometry or conflicting edit.');
+    if(a.target.kind!=='open'){
+      if(edited.has(s.edge))throw Error('Conflicting geometry edit.');
+      exclusive.add(s.edge);
+    }
     edited.add(s.edge);
     if(!Array.isArray(a.waypoints)||a.waypoints.length>100||a.waypoints.some(p=>!Array.isArray(p)||p.length!==2||p.some(x=>!Number.isFinite(x))))throw Error('Invalid route.');
     const t=a.target;
@@ -33,7 +37,7 @@ function check(list){
       ports.add(k);
     }else if(t.kind==='open'){
       const o=byOpen.get(t.id);
-      if(!o||!o.editable||o.medium!==s.medium||reserved.has(o.id)||edited.has(o.edge))throw Error('Open target is unavailable or incompatible.');
+      if(!o||!o.editable||o.medium!==s.medium||reserved.has(o.id)||o.edge===s.edge||exclusive.has(o.edge))throw Error('Open target is unavailable or incompatible.');
       reserved.add(o.id);edited.add(o.edge);
     }else if(t.kind==='pipe'){
       const e=byEdge.get(t.id);
@@ -41,7 +45,7 @@ function check(list){
       if(!Number.isInteger(t.segment)||t.segment<0||t.segment>=e.points.length-1||!Number.isFinite(t.t)||t.t<0||t.t>1)throw Error('Invalid branch location.');
       const len=p=>p.slice(1).reduce((sum,q,i)=>sum+dist(p[i],q),0),q=targetPoint(t);
       if(Math.min(len([...e.points.slice(0,t.segment+1),q]),len([q,...e.points.slice(t.segment+1)]))<.1)throw Error('Select an interior pipe point.');
-      edited.add(e.id);
+      edited.add(e.id);exclusive.add(e.id);
     }else throw Error('Unknown target kind.');
   }
   return reserved;
@@ -139,7 +143,7 @@ $('bridge').onclick=()=>{
   const matches=new Map();
   for(const a of ends){
     const choices=ends.filter(b=>a.edge!==b.edge&&a.medium===b.medium&&
-      dist(a.xy,b.xy)<=max&&facing(a,b)&&facing(b,a));
+      dist(a.xy,b.xy)<=max+1e-6&&facing(a,b)&&facing(b,a));
     if(choices.length===1)matches.set(a,choices[0]);
   }
   let added=0;

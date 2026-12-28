@@ -139,6 +139,7 @@ def apply(context, proposal):
     intentional = review.setdefault("intentional", {})
     # Plan first: avoid order-dependent edits to the same edge geometry.
     plans = []
+    exclusive = set()
     for action in proposal["actions"]:
         aid = action["id"]
         if not isinstance(aid, str) or not aid or len(aid)>100 or aid in ids:
@@ -156,8 +157,13 @@ def apply(context, proposal):
             continue
         if action["kind"] != "connect" or not source["editable"]:
             raise ValueError("Connection has ambiguous geometry or unsupported action")
-        if source["edge"] in changed or source["edge"] in split:
-            raise ValueError("Only one geometry edit per edge per revision")
+        # A middle segment may join another open end at each side.
+        if source["edge"] in exclusive or source["edge"] in split:
+            raise ValueError("Conflicting geometry edit")
+        if action["target"]["kind"] != "open":
+            if source["edge"] in changed:
+                raise ValueError("Conflicting geometry edit")
+            exclusive.add(source["edge"])
         changed.add(source["edge"])
         target = action["target"]
         waypoint_data = action.get("waypoints", [])
@@ -177,7 +183,7 @@ def apply(context, proposal):
         elif kind == "open":
             t = opened.get(target["id"])
             if (not t or t["id"] in reserved or not t["editable"] or t["medium"] != source["medium"]
-                    or t["edge"] in changed or t["edge"] in split):
+                    or t["edge"] == source["edge"] or t["edge"] in exclusive or t["edge"] in split):
                 raise ValueError("Target open end is unavailable or incompatible")
             reserved.add(t["id"])
             changed.add(t["edge"])
@@ -217,11 +223,14 @@ def apply(context, proposal):
         e["dir"] = None if e["svc"] == "signal" else "onbekend"
         e.pop("dir_bron", None)
 
+    extended = set()
+
     def attach(o, end, xy, route):
         e = edges[o["edge"]]
         resolved.add(e[o["side"]]["item"].rsplit(":",1)[-1])
         e[o["side"]] = end
-        pts = geometry[e["id"]]["points"]
+        pts = e["geom"] if e["id"] in extended else geometry[e["id"]]["points"]
+        extended.add(e["id"])
         extension = route + [xy]
         update(e, pts+extension if o["side"]=="to" else extension[::-1]+pts)
         intentional.pop(o["id"], None)

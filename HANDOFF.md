@@ -2,6 +2,10 @@
 
 ## Current checkpoint
 
+PR #27 merged. Consecutive gap regression verified on both private drawings in
+Edge with save, reload and apply on a copy. The reference row kept its two
+outer endpoints and closed every internal gap. No crossing branches were added.
+
 The beta.2 release branch includes #21 through #25. The gap proposal changes
 from #22 needed a separate merge because the original base was a feature branch.
 Combined local checks passed 15 Node and 122 Python tests with one skip.
@@ -101,5 +105,5 @@ targets and dispatched DOM clicks, not verified process assignments.
 
 Set Max gap in drawing units and use Propose gap joins before selecting an end.
 Only unique facing horizontal or vertical ends of the same known medium qualify.
-Review each proposed join. Unrecognized equipment may occupy a gap. One geometry
-edit per edge per revision still applies. Crossings are not converted to branches.
+Review each proposed join. Unrecognized equipment may occupy a gap. Both ends of an intermediate segment may join distinct open ends. Splits and
+port edits remain exclusive. The default gap is five drawing units. Crossings are not converted to branches.

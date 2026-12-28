@@ -12,8 +12,8 @@ const data={format:'dexpi-connection-review',schema_version:1,sheet:'TEST',sourc
     {id:'B|from',edge:'B',side:'from',medium:'product',editable:true,xy:[20,0]}],
   ports:[{item:'TA5',port:'P',medium:'product',used:0,xy:[10,10]},{item:'TA6',port:'P',medium:'steam',used:0,xy:[10,11]},
     {item:'TA7',port:'P',medium:'product',used:1,xy:[10,12]}]};
-function setup(session=false){
-  const page=fs.readFileSync(dir+'editor.html','utf8').replace('__DATA__',JSON.stringify({...data,...(session?{session:{token:'test-token'}}:{})})).replace('__SCRIPT__',fs.readFileSync(dir+'editor.js','utf8'));
+function setup(session=false,fixture=data){
+  const page=fs.readFileSync(dir+'editor.html','utf8').replace('__DATA__',JSON.stringify({...fixture,...(session?{session:{token:'test-token'}}:{})})).replace('__SCRIPT__',fs.readFileSync(dir+'editor.js','utf8'));
   const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,options)=>{requests.push({path,body:JSON.parse(options.body),token:options.headers['X-Review-Token']});return {ok:true,json:async()=>({result:{roundtrip:{pipes_checked:3},remaining_open_ends:[],findings:[],dexpi_validation:[]}})}}}});
   const w=dom.window,d=w.document,q=s=>d.querySelector(s);
   return {w,d,q,requests,close:()=>dom.window.close()};
@@ -106,5 +106,26 @@ test('aligned gap proposals respect distance, direction and existing actions',()
     assert.equal(w.proposal().actions.length,1);
     q('#undo').click();
     assert.equal(w.facing({edge:'A',side:'to',xy:[10,0]},{xy:[9,0]}),false);
+  }finally{close()}
+});
+
+test('one click bridges consecutive five-unit crossings without connecting the crossing pipes',()=>{
+  const fixture=structuredClone(data);
+  fixture.edges=[];fixture.opens=[];fixture.ports=[];
+  for(let i=0;i<8;i++){
+    const id='P'+i,points=[[15*i,0],[15*i+10,0]];
+    const edge={id,points,medium:'product',editable:true};
+    for(const [j,side] of ['from','to'].entries()){
+      edge[side]={item:'OPEN:'+id+side,port:null};
+      fixture.opens.push({id:id+'|'+side,edge:id,side,medium:'product',editable:true,xy:points[j]});
+    }
+    fixture.edges.push(edge);
+    fixture.edges.push({...data.edges[2],id:'V'+i,points:[[15*i+12.5,-10],[15*i+12.5,10]]});
+  }
+  const {w,q,close}=setup(false,fixture);
+  try{
+    q('#bridge').click();q('#bridge').click();
+    assert.equal(w.proposal().actions.length,7);
+    assert.ok(w.proposal().actions.every(a=>a.target.kind==='open'));
   }finally{close()}
 });
