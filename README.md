@@ -60,6 +60,14 @@ dexpi-engineering editor bridge-result/process-context.json --ledger bridge-resu
 
 Open the file in a modern browser. No server, internet connection or credentials are required.
 
+For automatic strict DEXPI validation and direct application from the same interface, run the loopback-only local editor instead:
+
+```bash
+dexpi-engineering serve-editor bridge-result/process-context.json --ledger bridge-result/translation-ledger.json --geometry geom.json --out corrected-result
+```
+
+Open `http://127.0.0.1:8765/` (use `--port` to change it). Every changed action list triggers the strict validator, and **Apply to new draft** is enabled only after validation succeeds. The destination is fixed when starting the server; restart with a fresh destination and revised context for the next revision. The server binds to loopback only, rejects unauthorised POSTs and serves no arbitrary files. Keep it on your own engineering workstation.
+
 1. Select an open end in the list or on the drawing. The editor centres the drawing on it.
 2. Select a free compatible named port, another compatible open end, or an interior point on an existing physical pipe. Nearby candidates are ranked only by distance. They are **not** proven connections.
 3. Optionally add route waypoints. Enter the engineering reason and add the proposal. Alternatively record an intentionally open end with a reason.
@@ -95,7 +103,8 @@ Exit codes: 0 = success without findings; 1 = error/refusal; 2 = usable draft or
 ```bash
 python -m pip install '.[dexpi]'
 python -m unittest discover -s tests -v
-node --check src/dexpi_engineering/editor.js
+npm ci --ignore-scripts
+npm test
 ```
 
 GitHub Actions runs tests on each push and pull request. Only fictional examples belong in this repository. Do not commit real drawings, plant identifiers, exports, PLC code or credentials. See [AGENTS.md](AGENTS.md).

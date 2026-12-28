@@ -104,3 +104,44 @@ class CorrectionTests(unittest.TestCase):
             self.assertIn("DEXPI Engineering",html)
             self.assertNotIn("</script><script>alert(1)",html)
             with self.assertRaises(FileExistsError): write_editor(out,self.c,ledger)
+
+class LocalEditorTests(unittest.TestCase):
+    def test_loopback_validation_apply_and_token(self):
+        from dexpi_engineering.local_editor import make_server
+        from threading import Thread
+        from http.client import HTTPConnection
+        import re
+        c=fixture()
+        with tempfile.TemporaryDirectory() as t:
+            out=Path(t)/"corrected"
+            ledger=export_topology(c["model"],c["port_state_model"],c["source_id"],Path(t)/"base")
+            with make_server(c,ledger,[],out,0) as server:
+                thread=Thread(target=server.serve_forever,daemon=True)
+                thread.start()
+                try:
+                    client=HTTPConnection("127.0.0.1",server.server_port,timeout=20)
+                    client.request("GET","/")
+                    response=client.getresponse()
+                    self.assertEqual(response.status,200)
+                    html=response.read().decode()
+                    token=json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>',html).group(1))["session"]["token"]
+                    body=json.dumps(proposal(c,{"kind":"open","id":"B|from"}))
+                    def post(path,token):
+                        client.request("POST",path,body,{"Content-Type":"application/json","X-Review-Token":token})
+                        r=client.getresponse()
+                        return r.status,json.loads(r.read())
+                    self.assertEqual(post("/apply","invalid")[0],403)
+                    self.assertFalse(out.exists())
+                    status,data=post("/validate",token)
+                    self.assertEqual(status,200,data)
+                    self.assertEqual(data["result"]["roundtrip"]["mandatory_issues"],0)
+                    self.assertFalse(out.exists())
+                    status,data=post("/apply",token)
+                    self.assertEqual(status,200,data)
+                    self.assertTrue(data["saved"])
+                    self.assertTrue((out/"draft-topology.xml").exists())
+                    self.assertEqual(post("/apply",token)[0],400)
+                    client.close()
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=10)

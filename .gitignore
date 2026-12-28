@@ -26,3 +26,5 @@ dist/
 *.asc
 *.ASC
 # Never commit real plant drawings, PLC logic, or credentials.
+
+node_modules/

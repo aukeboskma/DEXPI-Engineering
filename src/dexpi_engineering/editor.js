@@ -11,6 +11,7 @@ const palette=['#1777a6','#0c997f','#a568be','#c66d28','#5579cc','#b94d60','#718
 const colors=new Map([...new Set(D.edges.map(e=>e.medium))].sort().map((m,i)=>[m,palette[i%palette.length]]));
 const identity=Object.fromEntries(['format','schema_version','sheet','source_id','base_sha256'].map(k=>[k,D[k]]));
 let actions=[], active=null, target=null, route=[], counter=0;
+let validationKey=null, validationSequence=0, saved=false, applying=false;
 function proposal(){return {...identity,status:'proposed',actions}}
 function check(list){
   const reserved=new Set(), edited=new Set(), ports=new Set(), ids=new Set();
@@ -87,9 +88,10 @@ function render(){
   if(candidates.length)$('candidates').append(element('p','Nearest compatible targets (distance only, not verified):'));
   for(const t of candidates){const b=element('button',targetLabel(t)+' · '+dist(active.xy,targetPoint(t)).toFixed(1));b.className='candidate'+(JSON.stringify(t)===JSON.stringify(target)?' selected':'');b.onclick=()=>pick(t);$('candidates').append(b)}}
   $('history').replaceChildren();for(const a of actions){const d=element('div',a.source+' → '+(a.kind==='intentional'?'Intentionally open':targetLabel(a.target)));d.className='finding';$('history').append(d)}
-  $('validation').textContent=actions.length?'Local proposal checks passed for '+actions.length+' action(s). Strict DEXPI validation is still required.':'No proposals yet. Export and run the Python validator for strict DEXPI verification.';
-  $('validation').className='alert'+(actions.length?' success':'');$('undo').disabled=!actions.length;
+  if(!D.session) $('validation').textContent=actions.length?'Local proposal checks passed for '+actions.length+' action(s). Strict DEXPI validation is still required.':'No proposals yet. Export and run the Python validator for strict DEXPI verification.';
+  if(!D.session) $('validation').className='alert'+(actions.length?' success':'');$('undo').disabled=!actions.length;
   update();
+  if(D.session) automaticValidation();
 }
 function add(kind){try{const a={id:'review-'+Date.now()+'-'+(++counter),kind,source:active.id,note:$('note').value};if(kind==='connect'){a.target=target;a.waypoints=route.slice()}check([...actions,a]);actions.push(a);active=null;target=null;route=[];render();message('Proposal recorded. Source model unchanged.')}catch(e){message(e.message)}}
 $('connect').onclick=()=>add('connect');$('intentional').onclick=()=>add('intentional');
@@ -102,4 +104,30 @@ function zoom(f){vb=[vb[0]+vb[2]*(1-f)/2,vb[1]+vb[3]*(1-f)/2,vb[2]*f,vb[3]*f];up
 $('plus').onclick=()=>zoom(.75);$('minus').onclick=()=>zoom(1.33);$('fit').onclick=()=>{vb=initial.slice();update()};
 svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.85:1.18)},{passive:false});
 let drag=null,moved=false;svg.onpointerdown=e=>{if(e.target!==svg)return;drag=[e.clientX,e.clientY,...vb];moved=false;svg.setPointerCapture?.(e.pointerId)};svg.onpointermove=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>3)moved=true;const r=svg.getBoundingClientRect(),s=Math.min(r.width/drag[4],r.height/drag[5]);if(s>0&&moved){vb=[drag[2]-(e.clientX-drag[0])/s,drag[3]-(e.clientY-drag[1])/s,drag[4],drag[5]];update()}};svg.onpointerup=()=>drag=null;svg.onpointercancel=()=>drag=null;svg.onclick=e=>{if(!moved&&active&&$('waypoint').checked){route.push(screenPoint(e));render()}moved=false};
+async function request(path, snapshot){
+  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':D.session.token},body:JSON.stringify(snapshot)});
+  const data=await res.json();if(!res.ok)throw Error(data.error||'Validation failed');return data.result;
+}
+function automaticValidation(){
+  const snapshot=proposal(), k=JSON.stringify(snapshot);
+  if(k===validationKey)return;
+  validationKey=k;const seq=++validationSequence;
+  $('apply').hidden=false;$('apply').disabled=true;
+  const box=$('validation');
+  if(!actions.length){box.className='alert';box.textContent='No review actions yet.';return}
+  box.className='alert';box.textContent='Running strict DEXPI validation…';
+  request('/validate',snapshot).then(r=>{
+    if(seq!==validationSequence)return;
+    box.className='alert success';box.textContent='Strict XML validation passed. '+r.roundtrip.pipes_checked+' physical pipes checked; '+r.remaining_open_ends.length+' open ends remain. '+r.findings.length+' translation findings; '+r.dexpi_validation.length+' DEXPI recommendations. Draft only.';
+    $('apply').disabled=saved||applying;
+  }).catch(e=>{if(seq!==validationSequence)return;box.className='alert danger';box.textContent='Validation refused: '+e.message});
+}
+$('apply').onclick=async()=>{
+  if(saved||applying||$('apply').disabled)return;
+  const snapshot=proposal(), k=JSON.stringify(snapshot);
+  applying=true;$('apply').disabled=true;
+  try{await request('/apply',snapshot);saved=true;message('New draft saved to the configured output directory. Original unchanged.');$('apply').textContent='Draft saved';}
+  catch(e){message('Apply refused: '+e.message);$('apply').disabled=k!==validationKey}
+  finally{applying=false;if(saved)$('apply').disabled=true}
+};
 render();

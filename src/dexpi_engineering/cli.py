@@ -34,6 +34,12 @@ def main(argv=None):
     editor.add_argument("--ledger", type=Path, required=True)
     editor.add_argument("--geometry", type=Path)
     editor.add_argument("--out", type=Path, required=True)
+    serve = sub.add_parser("serve-editor", help="Run the local editor with automatic DEXPI validation")
+    serve.add_argument("context_file", type=Path)
+    serve.add_argument("--ledger", type=Path, required=True)
+    serve.add_argument("--geometry", type=Path)
+    serve.add_argument("--out", type=Path, required=True)
+    serve.add_argument("--port", type=int, default=8765)
     for name in ("validate-corrections", "apply-corrections"):
         review = sub.add_parser(name, help="Validate a revision-bound correction proposal")
         review.add_argument("context_file", type=Path)
@@ -42,6 +48,12 @@ def main(argv=None):
             review.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.action == "serve-editor":
+            from .topology_adapter import read_json
+            from .local_editor import serve_editor
+            serve_editor(read_json(args.context_file), read_json(args.ledger),
+                         read_json(args.geometry) if args.geometry else [], args.out, args.port)
+            return 0
         if args.action == "editor":
             from .topology_adapter import read_json
             from .connection_editor import write_editor

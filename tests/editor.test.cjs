@@ -1,0 +1,62 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {JSDOM}=require('jsdom');
+const dir='src/dexpi_engineering/';
+const data={format:'dexpi-connection-review',schema_version:1,sheet:'TEST',source_id:'fixture',base_sha256:'fixture',
+  items:{},instruments:{},geometry:[],findings:[],summary:{mapped_partial:2},
+  edges:[{id:'A',medium:'product',editable:true,points:[[0,0],[10,0]],from:{item:'TA1',port:'P'},to:{item:'OPEN:X',port:null}},
+    {id:'B',medium:'product',editable:true,points:[[20,0],[30,0]],from:{item:'OPEN:Y',port:null},to:{item:'TA2',port:'P'}},
+    {id:'C',medium:'product',editable:true,points:[[0,20],[30,20]],from:{item:'TA3',port:'P'},to:{item:'TA4',port:'P'}}],
+  opens:[{id:'A|to',edge:'A',side:'to',medium:'product',editable:true,xy:[10,0]},
+    {id:'B|from',edge:'B',side:'from',medium:'product',editable:true,xy:[20,0]}],
+  ports:[{item:'TA5',port:'P',medium:'product',used:0,xy:[10,10]},{item:'TA6',port:'P',medium:'steam',used:0,xy:[10,11]},
+    {item:'TA7',port:'P',medium:'product',used:1,xy:[10,12]}]};
+function setup(session=false){
+  const page=fs.readFileSync(dir+'editor.html','utf8').replace('__DATA__',JSON.stringify({...data,...(session?{session:{token:'test-token'}}:{})})).replace('__SCRIPT__',fs.readFileSync(dir+'editor.js','utf8'));
+  const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,options)=>{requests.push({path,body:JSON.parse(options.body),token:options.headers['X-Review-Token']});return {ok:true,json:async()=>({result:{roundtrip:{pipes_checked:3},remaining_open_ends:[],findings:[],dexpi_validation:[]}})}}}});
+  const w=dom.window,d=w.document,q=s=>d.querySelector(s);
+  return {w,d,q,requests,close:()=>dom.window.close()};
+}
+test('select open end, filter candidates, add, undo and intentional review',()=>{
+  const {q,d,close}=setup();
+  try{
+    assert.equal(d.querySelectorAll('.issue').length,2);
+    q('.issue').click();
+    assert.match(q('#details').textContent,/A\|to/);
+    const candidates=[...d.querySelectorAll('.candidate')];
+    assert(candidates.some(b=>b.textContent.includes('TA5')));
+    assert(!candidates.some(b=>b.textContent.includes('TA6')||b.textContent.includes('TA7')));
+    candidates.find(b=>b.textContent.includes('TA5')).click();
+    q('#connect').click();assert.match(q('#status').textContent,/reason required/);
+    q('#note').value='Fictional review';q('#connect').click();
+    assert.equal(d.querySelectorAll('.issue.done').length,1);assert.equal(d.querySelectorAll('.proposal').length,1);
+    q('#undo').click();assert.equal(d.querySelectorAll('.issue.done').length,0);
+    q('.issue').click();q('#note').value='Fictional drain';q('#intentional').click();assert.equal(d.querySelectorAll('.issue.done').length,1);
+  }finally{close()}
+});
+test('import rejects a stale or incompatible proposal and accepts valid one',async()=>{
+  const {q,d,close}=setup();
+  try{
+    const proposal={...Object.fromEntries(['format','schema_version','sheet','source_id','base_sha256'].map(k=>[k,data[k]])),status:'proposed',
+      actions:[{id:'a',kind:'connect',source:'A|to',note:'Fictional join',target:{kind:'open',id:'B|from'},waypoints:[]}]};
+    const load=async p=>{Object.defineProperty(q('#file'),'files',{value:[{text:async()=>JSON.stringify(p)}],configurable:true});await q('#file').onchange()};
+    await load({...proposal,base_sha256:'wrong'});assert.match(q('#status').textContent,/another source revision/);
+    await load({...proposal,actions:[{...proposal.actions[0],target:{kind:'port',item:'TA6',port:'P'}}]});assert.match(q('#status').textContent,/incompatible/);
+    await load(proposal);assert.equal(d.querySelectorAll('.issue.done').length,2);assert.match(q('#validation').textContent,/Strict DEXPI validation is still required/);
+  }finally{close()}
+});
+
+test('local mode automatically validates and enables apply only after success',async()=>{
+  const {q,requests,close}=setup(true);
+  try{
+    assert(q('#apply').disabled);
+    q('.issue').click();q('#note').value='Fictional reason';q('#intentional').click();
+    assert(q('#apply').disabled);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(requests[0].path,'/validate');assert.equal(requests[0].token,'test-token');
+    assert.match(q('#validation').textContent,/Strict XML validation passed/);
+    assert(!q('#apply').disabled);
+    await q('#apply').onclick();assert.equal(requests[1].path,'/apply');assert.equal(q('#apply').textContent,'Draft saved');
+  }finally{close()}
+});

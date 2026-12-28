@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import tempfile
 
-from .topology_adapter import bridge, export_topology
+from .topology_adapter import export_topology
 
 FORMAT = "dexpi-connection-review"
 SIDES = ("from", "to")
@@ -88,7 +88,9 @@ def projection(context):
                 # Source coordinates may be rounded to integer drawing units.
                 if min(a, b) <= 1.5 and abs(a-b) > 0.1:
                     votes.append(a < b)
-        oriented = bool(votes) and len(set(votes)) == 1
+                elif min(a,b) > 1.5:
+                    votes.append(None)
+        oriented = bool(votes) and None not in votes and len(set(votes)) == 1
         if oriented and not votes[0]:
             pts.reverse()
         if oriented and line_length(pts) <= 1e-8:
@@ -279,8 +281,9 @@ def apply(context, proposal):
             if key in stats:
                 stats[key] = sum(e["dir"]==value for e in edges.values())
     result["review_provenance"] = {"base_sha256": view["base_sha256"], "status": "draft",
-                                  "supplied_context_requires_review": bool(changed or split),
-                                  "actions": audit}
+                                  "supplied_context_requires_review": bool(changed or split or context.get("review_provenance", {}).get("supplied_context_requires_review")),
+                                  "actions": audit,
+                                  "prior_revision": context.get("review_provenance")}
     return result, audit
 
 
