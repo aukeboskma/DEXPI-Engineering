@@ -52,18 +52,23 @@ class Drawing(svg.SVGBackend):
                 break
 
 
-def cad_view(path):
+def cad_view(path, ignore_layers=()):
+    ignored = {name.casefold() for name in ignore_layers}
     doc = ezdxf.readfile(path)
     hidden = {layer.dxf.name.casefold() for layer in doc.layers if not layer.is_on()}
     for layer in doc.layers:
+        if layer.dxf.name.casefold() in ignored:
+            layer.off()
+            continue
         layer.on()
         layer.thaw()
     backend = Drawing()
-    inserts = list(doc.modelspace().query("INSERT"))
+    inserts = [e for e in doc.modelspace().query("INSERT") if e.dxf.layer.casefold() not in ignored]
     backend.attribute_owners = {a.dxf.handle: ref.dxf.handle for ref in inserts
                                 for a in ref.attribs if a.dxf.handle}
     config = Configuration(background_policy=BackgroundPolicy.WHITE)
-    Frontend(RenderContext(doc), backend, config=config).draw_layout(doc.modelspace())
+    Frontend(RenderContext(doc), backend, config=config).draw_layout(
+        doc.modelspace(), filter_func=lambda e: e.dxf.layer.casefold() not in ignored)
     box = backend.player().bbox()
     if not box.has_data:
         return None

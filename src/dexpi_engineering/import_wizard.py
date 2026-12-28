@@ -37,7 +37,7 @@ def preview_drawing(path, rules, target):
     draft = {"source": {"sha256": sha256(path.read_bytes()).hexdigest()},
              "objects": [], "pipes": [], "links": [], "summary": {}, "findings": []}
     context = to_context(draft, path.stem)
-    context["supplied_context"]["dxf_import"].update(cad=cad_view(path), rules=rules)
+    context["supplied_context"]["dxf_import"].update(cad=cad_view(path, rules.get("ignore_layers", [])), rules=rules)
     write_editor(target, create("CAD preview", [context]))
 
 
@@ -130,6 +130,49 @@ def show_wizard(root, output_parent, on_project):
         selection=tree.selection()
         if not selection: raise ValueError("Select a drawing row first")
         return int(selection[0])
+    def choose_layers():
+        import ezdxf
+        try:
+            doc = ezdxf.readfile(paths[selected()])
+            config = json.loads(rules.get("1.0","end-1c"))
+            excluded = {s.casefold():s for s in config.get("ignore_layers", [])}
+            layers = {layer.dxf.name.casefold():layer.dxf.name for layer in doc.layers}
+            layers.update({e.dxf.layer.casefold():e.dxf.layer for e in doc.modelspace()})
+        except Exception as exc:
+            messagebox.showerror("Layers",str(exc),parent=win)
+            return
+        dialog=tk.Toplevel(win)
+        dialog.title("Drawing layers")
+        dialog.transient(win)
+        dialog.grab_set()
+        ttk.Label(dialog,text="Select layers to exclude from preview and recognition across the folder.",padding=10).pack()
+        names=sorted(layers)
+        frame=ttk.Frame(dialog)
+        frame.pack(fill="both",expand=True)
+        choices=tk.Listbox(frame,selectmode="multiple",exportselection=False,height=20)
+        scroll=ttk.Scrollbar(frame,command=choices.yview)
+        choices.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y")
+        choices.pack(fill="both",expand=True)
+        for i,key in enumerate(names):
+            choices.insert("end",layers[key])
+            if key in excluded: choices.selection_set(i)
+        def close_layers():
+            dialog.destroy()
+            win.grab_set()
+        def apply_layers():
+            for key in names: excluded.pop(key,None)
+            for i in choices.curselection(): excluded[names[i]]=layers[names[i]]
+            config["ignore_layers"]=sorted(excluded.values(),key=str.casefold)
+            rules.delete("1.0","end")
+            rules.insert("1.0",json.dumps(config,indent=2,ensure_ascii=False))
+            status.set("Layer exclusions updated. Preview again or import the folder to apply.")
+            close_layers()
+        ttk.Button(dialog,text="Apply exclusions",command=apply_layers).pack(pady=8)
+        dialog.protocol("WM_DELETE_WINDOW",close_layers)
+    layers_button=ttk.Button(form,text="Exclude layers…",command=choose_layers)
+    layers_button.grid(row=2,column=2)
+    controls.append(layers_button)
     def details():
         try:
             ix=selected()

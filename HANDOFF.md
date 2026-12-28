@@ -56,6 +56,12 @@ and closed valve positions. No direct joining of different pipe media is allowed
 - Undo waypoint removes the last pending bend without changing recorded proposals.
   A fictional editor regression verifies the earlier bend, port target and note survive.
 
+## Layer exclusions
+
+Select a drawing row, choose Exclude layers, select unwanted names and Apply
+exclusions. Preview again or reimport. Exclusions apply across the folder,
+including tags and mapped pipes. Loading another rules file replaces this list.
+
 ## Next small changes
 
 1. Verify pipe targets and open ends in the sheet editor. Check proposal export,

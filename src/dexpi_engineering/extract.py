@@ -40,8 +40,7 @@ def load_rules(path):
     ignored = rules.get("ignore_layers", [])
     if not isinstance(ignored, list) or not all(isinstance(s, str) for s in ignored):
         raise ValueError("ignore_layers must be a list of strings")
-    if {s.casefold() for s in ignored} & {s.casefold() for s in layers}:
-        raise ValueError("Pipe and ignored layers overlap")
+    # An excluded layer takes precedence without losing its medium mapping.
     tags = rules.get("tag_attributes", ["TAG"])
     if not isinstance(tags, list) or not tags or not all(isinstance(s, str) for s in tags):
         raise ValueError("tag_attributes must be a nonempty string list")
@@ -216,13 +215,13 @@ def extract(path, rules_path):
             except (ValueError, ArithmeticError) as exc:
                 issue("unsupported_insert", [handle], str(exc), "blocking")
                 continue
-            tags = [a.dxf.text.strip() for a in e.attribs if a.dxf.tag.casefold() in tag_keys and a.dxf.text.strip()]
+            tags = [a.dxf.text.strip() for a in e.attribs if a.dxf.layer.casefold() not in ignored and a.dxf.tag.casefold() in tag_keys and a.dxf.text.strip()]
             unique = set(tags)
             tag = tags[0] if tags and len(unique) == 1 and TAG.fullmatch(tags[0]) else None
             opc = None
             if CLASSES[rule["class"]] == "connector":
                 def attribute(key):
-                    values = {a.dxf.text.strip() for a in e.attribs if a.dxf.tag.casefold() == key.casefold() and a.dxf.text.strip()}
+                    values = {a.dxf.text.strip() for a in e.attribs if a.dxf.layer.casefold() not in ignored and a.dxf.tag.casefold() == key.casefold() and a.dxf.text.strip()}
                     return next(iter(values)) if len(values) == 1 else None
                 opc = {"direction": "in" if rule["class"] == "FlowInPipeOffPageConnector" else "out",
                        "code": attribute(rule["code_attribute"]),

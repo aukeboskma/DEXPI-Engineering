@@ -124,7 +124,7 @@ def import_folder(folder, rules, out, project_id, progress=None):
             ledger={"findings":draft["findings"],"summary":{"mapped_partial":sum(
                 any(e[s]["item"].startswith("OPEN:") for s in ("from","to")) for e in context["model"]["conns"])}}
             try:
-                cad = cad_view(path)
+                cad = cad_view(path, json.loads(rules_data).get("ignore_layers", []))
             except Exception:
                 cad = None
                 ledger["findings"].append({"code":"cad_render_failed","detail":"CAD rendering failed"})

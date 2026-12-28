@@ -178,6 +178,28 @@ class FolderImportTests(unittest.TestCase):
                 finally:
                     client.close();server.shutdown();thread.join(timeout=10)
 
+    def test_excluded_layers_are_absent_from_cad_and_recognition(self):
+        from dexpi_engineering.extract import extract
+        from dexpi_engineering.cad_view import cad_view
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"drawing.dxf"
+            make_drawing(path,1)
+            doc = ezdxf.readfile(path)
+            doc.layers.new("Notes")
+            doc.blocks.get("VALVE").add_circle((0,0),1)
+            doc.modelspace().add_text("Comment",dxfattribs={"layer":"Notes"})
+            doc.modelspace().query("INSERT")[0].attribs[0].dxf.layer="Notes"
+            doc.saveas(path)
+            ignored = ["notes","process"]
+            rules = Path(tmp)/"rules.json"
+            rules.write_text(json.dumps(dict(TEMPLATE,ignore_layers=ignored)))
+            draft = extract(path,rules)
+            self.assertFalse(draft["pipes"])
+            self.assertFalse(draft["text_candidates"])
+            self.assertIsNone(draft["objects"][0]["tag"])
+            view = cad_view(path,ignored)
+            self.assertEqual(list(view["labels"].values()),[["INSERT","VALVE"]])
+
     def test_empty_recognition_is_not_reported_success(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/"input";source.mkdir()
