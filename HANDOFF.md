@@ -53,3 +53,10 @@ or a marker and a pipe interior, then Add. Only intentional opens require notes.
 On each private drawing, Edge saved an open join and a pipe branch together,
 reloaded identical JSON and passed Python apply on a copy. Tests used sample
 targets and dispatched DOM clicks, not verified process assignments.
+
+## Gap proposals
+
+Set Max gap in drawing units and use Propose gap joins before selecting an end.
+Only unique facing horizontal or vertical ends of the same known medium qualify.
+Review each proposed join. Unrecognized equipment may occupy a gap. One geometry
+edit per edge per revision still applies. Crossings are not converted to branches.

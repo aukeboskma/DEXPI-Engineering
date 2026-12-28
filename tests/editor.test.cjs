@@ -95,3 +95,16 @@ test('two markers and Add preserve the view and need no note',()=>{
     assert.ok(q('#controls').hidden);
   }finally{close()}
 });
+
+test('aligned gap proposals respect distance, direction and existing actions',()=>{
+  const {w,q,close}=setup();
+  try{
+    q('#bridge').click();
+    assert.equal(w.proposal().actions.length,0);
+    q('#gap').value='10';
+    q('#bridge').click();q('#bridge').click();
+    assert.equal(w.proposal().actions.length,1);
+    q('#undo').click();
+    assert.equal(w.facing({edge:'A',side:'to',xy:[10,0]},{xy:[9,0]}),false);
+  }finally{close()}
+});
