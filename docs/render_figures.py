@@ -86,5 +86,32 @@ def architecture():
     line(d,[(960,390),(960,330)],"blue",4)
     box(d,(545,704,1370,768),fill="green_bg",outline="green");text(d,570,724,"No PLC writes · No arbitrary file access · No listener",21,True,"green")
     im.save(OUT/"mcp-architecture.png")
+
+def process_validation():
+    im,d=canvas("Offline process validation","Illustration · fictional product ring · TRANSFER 30 + CLEANING 0 · sample 2")
+    for x,title,second in [(40,"Expected connectivity",True),(740,"Feedback-indicated connectivity",False)]:
+        box(d,(x,145,x+660,530))
+        text(d,x+26,166,title,25,True)
+        text(d,x+26,204,"Both legs requested" if second else "Leg 2 confirmed closed",19,color="muted")
+        a=x+100;b=x+560;j1=x+185;j2=x+475
+        line(d,[(a,350),(j1,350),(j1,285),(j2,285),(j2,350),(b,350)])
+        line(d,[(j1,350),(j1,425),(j2,425),(j2,350)],"green" if second else "grey")
+        valve(d,x+330,285,True);valve(d,x+330,425,second)
+        box(d,(a-55,320,a,380),fill="paper");box(d,(b,320,b+55,380),fill="paper")
+        text(d,a-65,390,"Source",16,True)
+        text(d,b-10,390,"Destination",16,True)
+        text(d,x+390,255,"Leg 1",17,True)
+        text(d,x+390,448,"Leg 2",17,True,"green" if second else "muted")
+        text(d,x+26,478,"2 available routes" if second else "1 available route · mismatch",20,True,"green" if second else "#B42336")
+    box(d,(40,556,1400,776))
+    text(d,68,580,"History samples",26,True)
+    items=[("10:00:00","MATCH","green"),("10:00:01","MISMATCH","#B42336"),("10:00:02","INDETERMINATE","orange"),("10:00:03","MATCH","green")]
+    for i,(stamp,status,col) in enumerate(items):
+        x=68+i*328
+        d.rounded_rectangle((x,638,x+305,746),radius=10,fill=C["paper"],outline=C["border"],width=2)
+        text(d,x+18,650,stamp+" UTC",20,True)
+        text(d,x+18,699,status,19,True,col)
+    im.save(OUT/"process-validation-overview.png")
+
 if __name__=="__main__":
-    project();activation();architecture()
+    project();activation();architecture();process_validation()

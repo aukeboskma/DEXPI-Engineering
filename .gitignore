@@ -35,3 +35,6 @@ node_modules/
 
 /demo-logs/
 /demo-ring-review/
+/process-validation-demo/
+/process-validation-review/
+*.xlsx
