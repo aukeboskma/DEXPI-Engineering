@@ -413,3 +413,14 @@ using the draft. The crossing is not a branch. Unmarked objects can be missed.
 Set `endpoint_ports_only` on a block rule to retain only port locations supported
 by nearby pipe endpoints. Use this for variable equipment or valve configurations
 without state definitions. Omit it to keep free ports available for manual review.
+
+### Standalone text labels
+
+Optional `text_tag_rules` entries specify `blocks`, `layers` and `prefixes`
+as lists of names, plus positive `max_distance` and `margin` in drawing units.
+Each block may appear in one rule. Attribute evidence takes priority.
+A label must be unique on its sheet. Its alignment point and estimated text
+center must independently select the same object, in both directions, with
+the specified margin. Nearby valves compete even across block families.
+Review `review_text_tag` findings and the source handles before using inferred
+tags. Font substitution can change estimated text bounds.

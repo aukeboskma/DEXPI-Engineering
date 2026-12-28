@@ -102,6 +102,8 @@ def validate_rules(rules):
                 raise ValueError(f"{name}: off-page connector requires one port and code_attribute")
             if "drawing_attribute" in rule and not isinstance(rule["drawing_attribute"], str):
                 raise ValueError(f"{name}: invalid drawing_attribute")
+    from .text_tags import validate
+    validate(rules.get("text_tag_rules",[]),blocks)
     return rules
 
 
@@ -256,8 +258,6 @@ def extract(path, rules_path):
                 if not opc["code"]:
                     issue("missing_offpage_code", [handle], e.dxf.name)
                 tag = None
-            elif tag is None:
-                issue("missing_or_ambiguous_tag", [handle], repr(tags), "blocking")
             if CLASSES[rule["class"]] != "instrument" and not ports:
                 issue("no_port_rules", [handle], e.dxf.name)
             result["objects"].append(dict(id=f"o:{handle}", handle=handle, block=e.dxf.name,
@@ -287,7 +287,6 @@ def extract(path, rules_path):
             value = (e.dxf.text if kind == "TEXT" else e.plain_text()).strip()
             if TAG.fullmatch(value):
                 result["text_candidates"].append(dict(handle=handle, text=value, layer=layer))
-                issue("unassigned_text_tag", [handle], value)
         else:
             unsupported[f"{layer}/{kind}"] += 1
             if layer.casefold() in layers:
@@ -296,6 +295,15 @@ def extract(path, rules_path):
     result["unprocessed_entities"] = dict(unsupported)
     for key, count in sorted(unsupported.items()):
         issue("unprocessed_geometry", [], f"{key}: {count}")
+    if rules.get("text_tag_rules"):
+        from .text_tags import associate
+        associate(doc,result,rules["text_tag_rules"],issue)
+    for t in result["text_candidates"]:
+        if "object_id" not in t:
+            issue("unassigned_text_tag",[t["handle"]],t["text"])
+    for obj in result["objects"]:
+        if not obj["tag"] and not obj["opc"] and "bounds" not in obj:
+            issue("missing_or_ambiguous_tag",[obj["handle"]],repr(obj["tag_candidates"]),"blocking")
     tag_groups = defaultdict(list)
     for obj in result["objects"]:
         if obj["tag"]:

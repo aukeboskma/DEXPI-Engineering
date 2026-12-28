@@ -37,6 +37,15 @@ pipe layers or leave it inferred. Separate media may meet at different valve por
 Loose outlines require a separate reviewed rule. Check routes
 separately before assuming that fluid can pass through a valve.
 
+## Standalone tag recognition
+
+The Model Editor PR was refreshed against main to resolve a handoff conflict.
+Check its live merge status. Optional text_tag_rules are described in README.
+Regenerate the project with a local library. Inspect review_text_tag findings,
+object tag_source handles and unassigned_text_tag entries. A geometric match is
+a draft association, not proof of identity. Never commit private match tables.
+The next review should focus on crowded groups and independent human checks.
+
 ## Interactive medium transitions
 
 Route tracing defaults to one medium. Select a different End medium to trace
