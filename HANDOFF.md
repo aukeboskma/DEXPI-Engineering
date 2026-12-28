@@ -2,8 +2,8 @@
 
 ## Current checkpoint
 
-PRs #13 through #18 are merged. The Windows beta is published.
-Check branch codex/rule-roundtrip for the post-release designer fix.
+PRs #13 through #19 are merged. The Windows beta is published.
+Check branch codex/undo-waypoint for the connection editor change.
 Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first.
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
@@ -28,17 +28,20 @@ derived previews, site rules, logs, or real identifiers. Use fictional tests.
 
 - Tested both private drawings separately in headless Edge. For each, selected
   two nearby blocks as a test assembly, placed two trial ports, saved open and
-  closed states, exported JSON and ran the wizard's import_folder backend.
+  closed states, exported JSON and invoked the desktop wizard buttons through Open project.
   Reopened the saved project in Edge and compared the full rule. Repeated with
   a lowercase rule key and verified the second export matched without duplicates.
-  These were workflow samples, not verified engineering assignments. Native
-  file dialogs were not tested. No private fixtures are stored in this repo.
-- Post-release checks passed 12 Node tests and 118 Python tests with one skip.
+  These were workflow samples, not verified engineering assignments. File choices and confirmation responses
+  were supplied automatically. Native dialogs were not tested. No private fixtures are stored in this repo.
+- Post-release checks passed 13 Node tests and 118 Python tests with one skip.
+
+- Undo waypoint removes the last pending bend without changing recorded proposals.
+  A fictional editor regression verifies the earlier bend, port target and note survive.
 
 ## Next small changes
 
-1. Review graphical connection correction in the sheet editor. Test open ends,
-   waypoints and port or pipe targets, including rejection of stale revisions.
+1. Verify pipe targets and open ends in the sheet editor. Check proposal export,
+   reimport and rejection of stale revisions.
 2. Expose paginated connection geometry and open ends in mcp_server.py using
    corrections.projection. In a separate PR add dry-run proposal validation.
    Local Qwen integration is untested. Never auto-approve or mutate the source.

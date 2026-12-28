@@ -60,3 +60,26 @@ test('local mode automatically validates and enables apply only after success',a
     await q('#apply').onclick();assert.equal(requests[1].path,'/apply');assert.equal(q('#apply').textContent,'Draft saved');
   }finally{close()}
 });
+
+test('undo waypoint keeps the target, review note and earlier bend',()=>{
+  const {w,q,d,close}=setup();
+  try{
+    const svg=q('#svg'),undo=q('#undo-waypoint');
+    svg.createSVGPoint=()=>({matrixTransform(){return this}});
+    svg.getScreenCTM=()=>({inverse:()=>({})});
+    assert.ok(undo.disabled);
+    q('.issue').click();
+    [...d.querySelectorAll('.candidate')].find(b=>b.textContent.includes('TA5')).click();
+    q('#note').value='Keep first bend';
+    q('#waypoint').checked=true;
+    for(const x of [12,14])svg.dispatchEvent(new w.MouseEvent('click',{clientX:x,clientY:3}));
+    undo.click();
+    assert.equal(w.proposal().actions.length,0);
+    q('#connect').click();
+    const [action]=w.proposal().actions;
+    assert.equal(action.target.item,'TA5');
+    assert.equal(action.note,'Keep first bend');
+    assert.equal(JSON.stringify(action.waypoints),'[[12,-3]]');
+    assert.ok(undo.disabled && q('#clear-route').disabled);
+  }finally{close()}
+});
