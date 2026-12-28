@@ -34,6 +34,29 @@ def make_drawing(path, number, before=None, after=None):
 
 
 class FolderImportTests(unittest.TestCase):
+    def test_rotated_compound_valve(self):
+        from dexpi_engineering.extract import extract
+        from dexpi_engineering.dxf_import import to_context
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"drawing.dxf"
+            doc = ezdxf.new()
+            for name in ("BODY", "HEAD"):
+                doc.blocks.new(name).add_line((0,0),(1,0))
+            m = doc.modelspace()
+            body = m.add_blockref("BODY",(10,20),dxfattribs={"rotation":90})
+            head = m.add_blockref("HEAD",(10,23))
+            doc.saveas(path)
+            states = {"open":[["A","B"]],"closed":[]}
+            rule = {"class":"OperatedValve","ports":{"A":[-1,0],"B":[1,0]},
+                    "parts":[{"block":"HEAD","offset":[3,0]}],"states":states}
+            rules = Path(tmp)/"rules.json"
+            rules.write_text(json.dumps(dict(TEMPLATE,blocks={"BODY":rule})))
+            draft = extract(path,rules)
+            valve, = draft["objects"]
+            self.assertEqual(valve["source_handles"],[body.dxf.handle,head.dxf.handle])
+            model = to_context(draft,"Sheet")["port_state_model"]
+            self.assertEqual(model["items"][valve["id"]]["standen"],states)
+
     def test_42_drawings_partial_failure_and_cross_sheet_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/"input";source.mkdir()

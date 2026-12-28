@@ -68,10 +68,107 @@ $('drawing-filter').onchange=()=>{renderLinks();renderFindings()};
 $('review-sheet').disabled=!D.session;
 $('import-sheet-review').disabled=!D.session;
 const canvas=$('cad-canvas'), viewer=$('cad-view');
-let drawing, view, drag, hidden;
+let drawing, view, drag, hidden, selectedHandle, anchor, rule, placing;
+const libraries=new Map();
+function library(){
+  const sheet=D.sheets.find(s=>s.id===$('cad-sheet').value);
+  if(!libraries.has(sheet.id))libraries.set(sheet.id,structuredClone(sheet.rules||{
+    snap_tolerance:.1,pipe_layers:{PROCESS:'process'},blocks:{},tag_attributes:['TAG','TAGNAME']
+  }));
+  return libraries.get(sheet.id);
+}
+function localPoint(x,y){
+  const [ox,oy,a,b,c,d]=drawing.frames[anchor],det=a*d-b*c;
+  if(!det)throw Error('Invalid block transform');
+  return [(d*(x-ox)-c*(y-oy))/det,(a*(y-oy)-b*(x-ox))/det];
+}
+function showSymbol(){
+  const [x,y,a,b,c,d]=drawing.frames[anchor];
+  const overlay=V('g',{'pointer-events':'none'});
+  canvas.querySelector('g')?.remove();
+  canvas.append(overlay);
+  for(const id of ['parts','ports','states'])$(id).replaceChildren();
+  function row(id,label,remove){
+    const button=E('button',label+' ×');
+    button.onclick=()=>{remove();showSymbol()};
+    $(id).append(button);
+  }
+  rule.parts.forEach((part,i)=>row('parts',part.block,()=>rule.parts.splice(i,1)));
+  const points={};
+  for(const [name,[u,v]] of Object.entries(rule.ports)){
+    const cx=x+a*u+c*v,cy=-y-b*u-d*v;
+    points[name]=[cx,cy];
+    row('ports',name+' ('+u.toFixed(2)+', '+v.toFixed(2)+')',()=>{
+      delete rule.ports[name];
+      delete rule.port_media?.[name];
+      rule.states={};
+    });
+    overlay.append(V('circle',{cx,cy,r:view[2]/100,fill:'#007b65'}));
+    const label=V('text',{x:cx,y:cy,'font-size':view[2]/40,fill:'#005842'});
+    label.textContent=name;overlay.append(label);
+  }
+  for(const [state,groups] of Object.entries(rule.states)){
+    row('states',state+' · '+groups.map(g=>g.join(' ↔ ')).join(' | '),()=>delete rule.states[state]);
+    if(state===$('state-name').value.trim())for(const group of groups){
+      overlay.append(V('polyline',{points:group.map(n=>points[n].join(',')).join(' '),fill:'none',stroke:'#007b65','stroke-width':view[2]/300}));
+    }
+  }
+}
+function finishDesign(){
+  anchor=null;placing=false;
+  $('symbol').hidden=true;$('design').hidden=false;
+  canvas.querySelector('g')?.remove();
+}
+$('design').onclick=()=>{
+  anchor=selectedHandle;
+  const name=drawing.labels[anchor][1];
+  const existing=library().blocks[name];
+  if(existing&&!['OperatedValve','ButterflyValve'].includes(existing.class)){
+    $('cad-info').textContent='This block already has a non-valve rule.';anchor=null;return;
+  }
+  rule=structuredClone(existing||{class:'OperatedValve',ports:{}});
+  rule.parts??=[];rule.states??={};
+  $('symbol-name').textContent=name;
+  $('valve-kind').value=rule.class;
+  $('symbol').hidden=false;$('design').hidden=true;
+  $('symbol-status').textContent='Add blocks or place ports, then define each state.';
+  showSymbol();
+};
+$('finish-design').onclick=finishDesign;
+$('add-part').onclick=()=>{
+  if(!drawing.frames[selectedHandle]||selectedHandle===anchor)return;
+  const offset=localPoint(...drawing.frames[selectedHandle]);
+  const block=drawing.labels[selectedHandle][1];
+  if(!rule.parts.some(part=>part.block===block&&part.offset.every((v,i)=>v===offset[i])))rule.parts.push({block,offset});
+  showSymbol();
+};
+$('place-port').onclick=()=>{
+  const name=$('port-name').value.trim();
+  if(!name||name.includes(':')||Object.hasOwn(rule.ports,name)){
+    $('symbol-status').textContent='Enter a unique port name.';return;
+  }
+  placing=name;$('symbol-status').textContent='Click the port location.';
+};
+$('save-state').onclick=()=>{
+  const name=$('state-name').value.trim(),input=$('groups').value.trim();
+  const groups=input?input.split('|').map(g=>g.split(',').map(p=>p.trim())):[];
+  const ports=groups.flat();
+  if(!name||groups.some(g=>g.length<2)||new Set(ports).size!==ports.length||ports.some(n=>!Object.hasOwn(rule.ports,n))){
+    $('symbol-status').textContent='Use distinct ports in groups of at least two. Leave groups blank for a closed state.';return;
+  }
+  Object.defineProperty(rule.states,name,{value:groups,enumerable:true,configurable:true});
+  showSymbol();
+};
+$('save-rule').onclick=()=>{
+  if(!Object.keys(rule.ports).length){$('symbol-status').textContent='Place at least one port.';return}
+  rule.class=$('valve-kind').value;
+  Object.defineProperty(library().blocks,drawing.labels[anchor][1],{value:structuredClone(rule),enumerable:true,configurable:true});
+  $('symbol-status').textContent='Saved in this session. Export rules and load them in the DXF import wizard.';
+};
+$('export-rules').onclick=()=>download('recognition-rules.json',library());
 for(const s of D.sheets.filter(s=>s.cad)) option($('cad-sheet'),s.id,s.id);
 $('open-cad').disabled=!$('cad-sheet').options.length;
-function showView(){canvas.setAttribute('viewBox',view.join(' '))}
+function showView(){canvas.setAttribute('viewBox',view.join(' '));if(anchor)showSymbol()}
 function fitCad(){view=drawing.bounds.slice();showView()}
 function zoomCad(factor,point){
   const [x,y,w,h]=view;
@@ -80,6 +177,9 @@ function zoomCad(factor,point){
   showView();
 }
 function selectCad(handle,focus){
+  selectedHandle=handle;
+  $('design').disabled=!drawing.frames?.[handle];
+  $('add-part').disabled=$('design').disabled||handle===anchor;
 
   $('cad-info').textContent=drawing.labels[handle].join(' · ')+' · #'+handle;
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
@@ -114,6 +214,7 @@ function searchCad(){
   }
 }
 function loadCad(){
+  finishDesign();selectedHandle=null;$('design').disabled=true;
   drawing=D.sheets.find(s=>s.id===$('cad-sheet').value).cad;
   hidden=new Set(drawing.hidden||[]);
   const root=new DOMParser().parseFromString(drawing.svg,'image/svg+xml').documentElement;
@@ -141,7 +242,7 @@ $('open-cad').onclick=()=>{
   viewer.showModal();loadCad();
 };
 $('cad-sheet').onchange=loadCad;
-$('cad-hidden').onchange=loadCad;
+$('cad-hidden').onchange=()=>{for(const path of canvas.querySelectorAll('path'))if(hidden.has(path.dataset.handle))path.style.display=$('cad-hidden').checked?'':'none';searchCad()};
 $('cad-search').oninput=searchCad;
 $('cad-close').onclick=()=>viewer.close();
 $('cad-fit').onclick=fitCad;
@@ -163,6 +264,11 @@ canvas.onpointerup=e=>{
   if(!drag)return;
   const click=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4;
   drag=null;
+  if(click&&placing){
+    const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(canvas.getScreenCTM().inverse());
+    Object.defineProperty(rule.ports,placing,{value:localPoint(point.x,-point.y),enumerable:true,configurable:true});
+    placing=false;$('port-name').value='';showSymbol();return;
+  }
   const handles=document.elementsFromPoint(e.clientX,e.clientY).map(p=>p.dataset.handle).filter(h=>drawing.labels[h]);
   const handle=handles.find(h=>drawing.labels[h][0]!=='INSERT')||handles[0];
   if(click&&drawing.labels[handle])selectCad(handle,false);

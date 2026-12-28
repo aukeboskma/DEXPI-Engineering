@@ -33,7 +33,7 @@ def projection(project, matrix=None):
                           "bb":obj.get("bb"),"ports":[{"port":p["naam"],"medium":p["medium"],"xy":p.get("xy")} for p in spec["poorten"]],
                           "states":list(spec.get("standen") or {})})
         imported=c.get("supplied_context",{}).get("dxf_import",{})
-        sheets.append({"id":s,"cad":imported.get("cad"),"items":items,"import_findings":imported.get("findings",[]),"edges":[{"id":e["id"],"medium":e["svc"],"points":e.get("geom",[]),
+        sheets.append({"id":s,"cad":imported.get("cad"),"rules":imported.get("rules"),"items":items,"import_findings":imported.get("findings",[]),"edges":[{"id":e["id"],"medium":e["svc"],"points":e.get("geom",[]),
                        "from":e["from"],"to":e["to"]} for e in index[s]["edges"].values()]})
     return {"report":report,"sheets":sheets,"links":project["links"],"candidates":candidates(project),
             "matrix":matrix,"patch_format":PATCH_FORMAT}

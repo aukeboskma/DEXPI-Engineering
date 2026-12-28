@@ -61,5 +61,12 @@ def cad_view(path):
     handles = {path.get("data-handle") for path in root.iter("path")}
     labels = {key: value for key, value in backend.labels.items() if key in handles}
     hidden_handles = [e.dxf.handle for e in doc.modelspace() if e.dxf.layer.casefold() in hidden]
-    return dict(hidden=hidden_handles, svg=svg.ET.tostring(root, encoding="unicode"), labels=labels,
+    frames = {}
+    for insert in doc.modelspace().query("INSERT"):
+        matrix = insert.matrix44()
+        origin = matrix.transform((0, 0, 0))
+        x = matrix.transform_direction((1, 0, 0))
+        y = matrix.transform_direction((0, 1, 0))
+        frames[insert.dxf.handle] = [origin.x, origin.y, x.x, x.y, y.x, y.y]
+    return dict(frames=frames, hidden=hidden_handles, svg=svg.ET.tostring(root, encoding="unicode"), labels=labels,
                 bounds=[box.extmin.x, -box.extmax.y, box.size.x, box.size.y])
