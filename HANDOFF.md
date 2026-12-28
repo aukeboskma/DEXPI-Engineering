@@ -1,16 +1,11 @@
-# DEXPI Engineering v0.9.0-beta.2 handoff
+# DEXPI Engineering v0.9.0-beta.3 handoff
 
 ## Current checkpoint
 
-PR #27 merged. Consecutive gap regression verified on both private drawings in
-Edge with save, reload and apply on a copy. The reference row kept its two
-outer endpoints and closed every internal gap. No crossing branches were added.
-
-The beta.2 release branch includes #21 through #25. The gap proposal changes
-from #22 needed a separate merge because the original base was a feature branch.
-Combined local checks passed 15 Node and 122 Python tests with one skip.
-Both private drawings passed save and reload of a join and a branch plus
-batch gap proposals. Check stale revisions next, then continue with MCP.
+PRs #27 through #32 are merged. Beta.3 includes the Model Editor and
+standalone tag recognition. Use Load rules before opening Model Editor
+to preserve the library's text matching settings. Existing projects require
+a fresh DXF import to apply recognition changes. Keep the prior revision.
 Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first.
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
@@ -39,8 +34,7 @@ separately before assuming that fluid can pass through a valve.
 
 ## Standalone tag recognition
 
-The Model Editor PR was refreshed against main to resolve a handoff conflict.
-Check its live merge status. Optional text_tag_rules are described in README.
+Optional text_tag_rules are described in README.
 Regenerate the project with a local library. Inspect review_text_tag findings,
 object tag_source handles and unassigned_text_tag entries. A geometric match is
 a draft association, not proof of identity. Never commit private match tables.
