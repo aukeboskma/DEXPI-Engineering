@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "status": "draft",
+  "source": {
+    "filename": "demo.dxf",
+    "sha256": "68ebe1fa03b110843e8e3cb3d116da0483b2d1b91d0d48a71eeab3e53e9bc9c6",
+    "rules_sha256": "71f4b3e759568cabefbe100c679a89afe83f9c58b942f0c6b25b4cb651482e81",
+    "insunits": 4,
+    "snap_tolerance": 0.1
+  },
+  "objects": [
+    {
+      "id": "o:4F",
+      "handle": "4F",
+      "block": "TANK",
+      "layer": "EQUIPMENT",
+      "tag": "TA100100",
+      "tag_candidates": [
+        "TA100100"
+      ],
+      "dexpi_class": "Tank",
+      "category": "equipment",
+      "position": [
+        0.0,
+        0.0
+      ],
+      "ports": [
+        {
+          "id": "o:4F:out",
+          "name": "out",
+          "point": [
+            10.0,
+            0.0
+          ]
+        }
+      ],
+      "rotation": 0
+    },
+    {
+      "id": "o:52",
+      "handle": "52",
+      "block": "PUMP",
+      "layer": "EQUIPMENT",
+      "tag": "PU100100",
+      "tag_candidates": [
+        "PU100100"
+      ],
+      "dexpi_class": "CentrifugalPump",
+      "category": "equipment",
+      "position": [
+        35.0,
+        0.0
+      ],
+      "ports": [
+        {
+          "id": "o:52:in",
+          "name": "in",
+          "point": [
+            30.0,
+            0.0
+          ]
+        },
+        {
+          "id": "o:52:out",
+          "name": "out",
+          "point": [
+            40.0,
+            0.0
+          ]
+        }
+      ],
+      "rotation": 0
+    },
+    {
+      "id": "o:55",
+      "handle": "55",
+      "block": "VALVE",
+      "layer": "EQUIPMENT",
+      "tag": "YV100100",
+      "tag_candidates": [
+        "YV100100"
+      ],
+      "dexpi_class": "OperatedValve",
+      "category": "component",
+      "position": [
+        65.0,
+        0.0
+      ],
+      "ports": [
+        {
+          "id": "o:55:left",
+          "name": "left",
+          "point": [
+            61.0,
+            0.0
+          ]
+        },
+        {
+          "id": "o:55:right",
+          "name": "right",
+          "point": [
+            69.0,
+            0.0
+          ]
+        }
+      ],
+      "rotation": 0
+    },
+    {
+      "id": "o:58",
+      "handle": "58",
+      "block": "HEAT_EXCHANGER",
+      "layer": "EQUIPMENT",
+      "tag": "WW100100",
+      "tag_candidates": [
+        "WW100100"
+      ],
+      "dexpi_class": "HeatExchanger",
+      "category": "equipment",
+      "position": [
+        100.0,
+        0.0
+      ],
+      "ports": [
+        {
+          "id": "o:58:in",
+          "name": "in",
+          "point": [
+            90.0,
+            0.0
+          ]
+        },
+        {
+          "id": "o:58:out",
+          "name": "out",
+          "point": [
+            110.0,
+            0.0
+          ]
+        }
+      ],
+      "rotation": 0
+    },
+    {
+      "id": "o:5B",
+      "handle": "5B",
+      "block": "INSTRUMENT",
+      "layer": "EQUIPMENT",
+      "tag": "TT100100",
+      "tag_candidates": [
+        "TT100100"
+      ],
+      "dexpi_class": "ProcessInstrumentationFunction",
+      "category": "instrument",
+      "position": [
+        100.0,
+        25.0
+      ],
+      "ports": [],
+      "rotation": 0
+    }
+  ],
+  "pipes": [
+    {
+      "id": "p:5E",
+      "handle": "5E",
+      "layer": "PROCESS",
+      "network_group": "process",
+      "vertices": [
+        [
+          10.0,
+          0.0
+        ],
+        [
+          30.0,
+          0.0
+        ]
+      ],
+      "endpoints": [
+        "p:5E:start",
+        "p:5E:end"
+      ]
+    },
+    {
+      "id": "p:5F",
+      "handle": "5F",
+      "layer": "PROCESS",
+      "network_group": "process",
+      "vertices": [
+        [
+          40.0,
+          0.0
+        ],
+        [
+          61.0,
+          0.0
+        ]
+      ],
+      "endpoints": [
+        "p:5F:start",
+        "p:5F:end"
+      ]
+    },
+    {
+      "id": "p:60",
+      "handle": "60",
+      "layer": "PROCESS",
+      "network_group": "process",
+      "vertices": [
+        [
+          69.0,
+          0.0
+        ],
+        [
+          90.0,
+          0.0
+        ]
+      ],
+      "endpoints": [
+        "p:60:start",
+        "p:60:end"
+      ]
+    },
+    {
+      "id": "p:61",
+      "handle": "61",
+      "layer": "PROCESS",
+      "network_group": "process",
+      "vertices": [
+        [
+          110.0,
+          0.0
+        ],
+        [
+          130.0,
+          0.0
+        ]
+      ],
+      "endpoints": [
+        "p:61:start",
+        "p:61:end"
+      ]
+    },
+    {
+      "id": "p:62",
+      "handle": "62",
+      "layer": "UTILITY",
+      "network_group": "utility",
+      "vertices": [
+        [
+          50.0,
+          -20.0
+        ],
+        [
+          50.0,
+          20.0
+        ]
+      ],
+      "endpoints": [
+        "p:62:start",
+        "p:62:end"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "a": "o:4F:out",
+      "b": "p:5E:start",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    },
+    {
+      "a": "o:52:in",
+      "b": "p:5E:end",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    },
+    {
+      "a": "o:52:out",
+      "b": "p:5F:start",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    },
+    {
+      "a": "o:55:left",
+      "b": "p:5F:end",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    },
+    {
+      "a": "o:55:right",
+      "b": "p:60:start",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    },
+    {
+      "a": "o:58:in",
+      "b": "p:60:end",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    },
+    {
+      "a": "o:58:out",
+      "b": "p:61:start",
+      "distance": 0.0,
+      "status": "candidate",
+      "direction": null
+    }
+  ],
+  "findings": [
+    {
+      "code": "open_endpoint",
+      "handles": [
+        "61"
+      ],
+      "detail": "p:61:end",
+      "severity": "review"
+    },
+    {
+      "code": "open_endpoint",
+      "handles": [
+        "62"
+      ],
+      "detail": "p:62:end",
+      "severity": "review"
+    },
+    {
+      "code": "open_endpoint",
+      "handles": [
+        "62"
+      ],
+      "detail": "p:62:start",
+      "severity": "review"
+    }
+  ],
+  "ignored_entities": {
+    "ANNOTATION/TEXT": 1
+  },
+  "unprocessed_entities": {},
+  "text_candidates": [],
+  "summary": {
+    "objects": 5,
+    "tagged_objects": 5,
+    "pipes": 5,
+    "candidate_links": 7,
+    "findings": 3,
+    "blocking_findings": 0
+  },
+  "dexpi_export": {
+    "status": "written",
+    "scope": "inventory_only",
+    "validation_issues": []
+  }
+}

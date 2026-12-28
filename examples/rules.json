@@ -1,0 +1,13 @@
+{
+  "snap_tolerance": 0.1,
+  "pipe_layers": {"PROCESS": "process", "UTILITY": "utility"},
+  "ignore_layers": ["ANNOTATION"],
+  "tag_attributes": ["TAG", "TAGNAME"],
+  "blocks": {
+    "TANK": {"class": "Tank", "ports": {"out": [10, 0]}},
+    "PUMP": {"class": "CentrifugalPump", "ports": {"in": [-5, 0], "out": [5, 0]}},
+    "VALVE": {"class": "OperatedValve", "ports": {"left": [-4, 0], "right": [4, 0]}},
+    "HEAT_EXCHANGER": {"class": "HeatExchanger", "ports": {"in": [-10, 0], "out": [10, 0]}},
+    "INSTRUMENT": {"class": "ProcessInstrumentationFunction", "ports": {}}
+  }
+}

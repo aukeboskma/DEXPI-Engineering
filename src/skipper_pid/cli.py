@@ -1,0 +1,99 @@
+"""Command line entrypoint; no network, PLC access or overwrite."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+from .extract import extract, inventory
+from .report import report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="skipper-pid")
+    sub = parser.add_subparsers(dest="action", required=True)
+    inspect = sub.add_parser("inspect", help="List DXF layers, blocks and attributes")
+    inspect.add_argument("drawing", type=Path)
+    convert = sub.add_parser("convert", help="Extract a draft model and review report")
+    convert.add_argument("drawing", type=Path)
+    convert.add_argument("--rules", type=Path, required=True)
+    convert.add_argument("--out", type=Path, required=True)
+    convert.add_argument("--dexpi-inventory", action="store_true", help="Export unconnected DEXPI 2.0.1 inventory using optional adapter")
+    convert.add_argument("--reference", type=Path, help="Compare tagged objects with an existing DEXPI XML")
+    bridge = sub.add_parser("bridge", help="Export existing port-level model/shell JSON to draft DEXPI with context")
+    bridge.add_argument("drawing", type=Path, help="Original source DXF (identity hash only)")
+    bridge.add_argument("--model", type=Path, required=True)
+    bridge.add_argument("--shell", type=Path, required=True)
+    bridge.add_argument("--context", type=Path, action="append", default=[], help="Optional original context JSON; repeat as needed")
+    bridge.add_argument("--geometry", type=Path, help="Optional CAD geometry JSON to create an offline review")
+    bridge.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.drawing.suffix.lower() != ".dxf" or args.drawing.stat().st_size > 100*1024*1024:
+            raise ValueError("Expected a DXF file of at most 100 MiB")
+        if args.action == "bridge":
+            from .topology_adapter import read_json, export_topology
+            if len({p.name for p in args.context}) != len(args.context):
+                raise ValueError("Duplicate context filenames")
+            context={p.name:read_json(p) for p in args.context}
+            source=sha256(args.drawing.read_bytes()).hexdigest()
+            model,shell=read_json(args.model),read_json(args.shell)
+            geometry=read_json(args.geometry) if args.geometry else None
+            ledger=export_topology(model,shell,source,args.out,context)
+            if geometry is not None:
+                from .topology_review import write_review
+                write_review(args.out/"review.html",model,shell,geometry,ledger,context)
+            print(json.dumps({**ledger["summary"],"roundtrip":ledger["roundtrip"],"out":str(args.out)},indent=2))
+            return 2 if ledger["findings"] or ledger["excluded"] or ledger["dexpi_validation"] else 0
+        if args.action == "inspect":
+            print(json.dumps(inventory(args.drawing), indent=2, ensure_ascii=False))
+            return 0
+        if args.out.exists():
+            raise ValueError("Output directory already exists; choose a fresh directory")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        result = extract(args.drawing, args.rules)
+        stage = Path(tempfile.mkdtemp(prefix=".pid-", dir=args.out.parent))
+        try:
+            status = 2 if result["summary"]["blocking_findings"] else 0
+            if args.reference:
+                try:
+                    from .reference import compare_reference
+                    result["reference_comparison"] = compare_reference(result, args.reference)
+                    comparison = result["reference_comparison"]
+                    if comparison["skipped_reference_objects"] or any(row["status"] != "match" for row in comparison["rows"]):
+                        status = 2
+                except Exception as exc:
+                    result["reference_comparison"] = {"error": str(exc)}
+                    status = 2
+            if args.dexpi_inventory:
+                try:
+                    from .dexpi import export_inventory
+                    issues = export_inventory(result, stage / "draft-inventory.xml")
+                    result["dexpi_export"] = {"status": "written", "scope": "inventory_only", "validation_issues": issues}
+                except Exception as exc:
+                    (stage / "draft-inventory.xml").unlink(missing_ok=True)
+                    result["dexpi_export"] = {"status": "refused", "reason": str(exc)}
+                    status = 2
+            (stage / "draft-model.json").write_text(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+            (stage / "review.html").write_text(report(result), encoding="utf-8")
+            # mkdir rejects concurrent changes. Never overwrite an existing destination.
+            args.out.mkdir(exist_ok=False)
+            try:
+                for file in stage.iterdir():
+                    file.rename(args.out / file.name)
+            except Exception:
+                # A partial directory remains visible rather than deleting user data.
+                raise
+            print(json.dumps({**result["summary"], "dexpi_export": result.get("dexpi_export", "not_requested"), "out": str(args.out)}, indent=2))
+            return status
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+    except Exception as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

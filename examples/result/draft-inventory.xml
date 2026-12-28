@@ -1,0 +1,112 @@
+<!-- Generated with pyDEXPI 2.3.0 - https://github.com/process-intelligence-research/pyDEXPI -->
+<Model name="example" uri="http://www.example.org">
+  <Import prefix="Core" source="https://data.dexpi.org/models/2.0.1/Core.xml"/>
+  <Import prefix="Plant" source="https://data.dexpi.org/models/2.0.1/Plant.xml"/>
+  <Import prefix="Process" source="https://data.dexpi.org/models/2.0.1/Process.xml"/>
+  <Object id="draft_68ebe1fa03b110843e8e3cb3_engineering" type="Core/EngineeringModel">
+    <Components property="ConceptualModel">
+      <Object id="draft_68ebe1fa03b110843e8e3cb3_plant" type="Plant/PlantModel">
+        <Components property="PipingNetworkSystems">
+          <Object id="dxf_68ebe1fa03b110843e8e3cb3_55_system" type="Plant/Piping.PipingNetworkSystem">
+            <Components property="Segments">
+              <Object id="dxf_68ebe1fa03b110843e8e3cb3_55_segment" type="Plant/Piping.PipingNetworkSegment">
+                <Components property="Items">
+                  <Object id="dxf_68ebe1fa03b110843e8e3cb3_55" type="Plant/Piping.OperatedValve">
+                    <Components property="Nodes">
+                      <Object id="dxf_68ebe1fa03b110843e8e3cb3_55_node_0" type="Plant/Piping.PipingNode"/>
+                      <Object id="dxf_68ebe1fa03b110843e8e3cb3_55_node_1" type="Plant/Piping.PipingNode"/>
+                    </Components>
+                    <Data property="PipingComponentName">
+                      <String>YV100100</String>
+                    </Data>
+                  </Object>
+                </Components>
+                <References objects="#dxf_68ebe1fa03b110843e8e3cb3_55" property="SourceItem"/>
+                <References objects="#dxf_68ebe1fa03b110843e8e3cb3_55" property="TargetItem"/>
+              </Object>
+            </Components>
+          </Object>
+        </Components>
+        <Components property="ProcessInstrumentationFunctions">
+          <Object id="dxf_68ebe1fa03b110843e8e3cb3_5B" type="Plant/Instrumentation.ProcessInstrumentationFunction">
+            <Data property="ProcessInstrumentationFunctionNumber">
+              <String>TT100100</String>
+            </Data>
+          </Object>
+        </Components>
+        <Components property="TaggedPlantItems">
+          <Object id="dxf_68ebe1fa03b110843e8e3cb3_4F" type="Plant/ProcessEquipment.Tank">
+            <Components property="Nozzles">
+              <Object id="dxf_68ebe1fa03b110843e8e3cb3_4F_nozzle_0" type="Plant/ProcessEquipment.Nozzle">
+                <Components property="Nodes">
+                  <Object id="dxf_68ebe1fa03b110843e8e3cb3_4F_node_0" type="Plant/Piping.PipingNode"/>
+                </Components>
+                <Data property="SubTagName">
+                  <String>out</String>
+                </Data>
+              </Object>
+            </Components>
+            <Data property="TagName">
+              <String>TA100100</String>
+            </Data>
+          </Object>
+          <Object id="dxf_68ebe1fa03b110843e8e3cb3_52" type="Plant/ProcessEquipment.CentrifugalPump">
+            <Components property="Nozzles">
+              <Object id="dxf_68ebe1fa03b110843e8e3cb3_52_nozzle_0" type="Plant/ProcessEquipment.Nozzle">
+                <Components property="Nodes">
+                  <Object id="dxf_68ebe1fa03b110843e8e3cb3_52_node_0" type="Plant/Piping.PipingNode"/>
+                </Components>
+                <Data property="SubTagName">
+                  <String>in</String>
+                </Data>
+              </Object>
+              <Object id="dxf_68ebe1fa03b110843e8e3cb3_52_nozzle_1" type="Plant/ProcessEquipment.Nozzle">
+                <Components property="Nodes">
+                  <Object id="dxf_68ebe1fa03b110843e8e3cb3_52_node_1" type="Plant/Piping.PipingNode"/>
+                </Components>
+                <Data property="SubTagName">
+                  <String>out</String>
+                </Data>
+              </Object>
+            </Components>
+            <Data property="TagName">
+              <String>PU100100</String>
+            </Data>
+          </Object>
+          <Object id="dxf_68ebe1fa03b110843e8e3cb3_58" type="Plant/ProcessEquipment.HeatExchanger">
+            <Components property="Nozzles">
+              <Object id="dxf_68ebe1fa03b110843e8e3cb3_58_nozzle_0" type="Plant/ProcessEquipment.Nozzle">
+                <Components property="Nodes">
+                  <Object id="dxf_68ebe1fa03b110843e8e3cb3_58_node_0" type="Plant/Piping.PipingNode"/>
+                </Components>
+                <Data property="SubTagName">
+                  <String>in</String>
+                </Data>
+              </Object>
+              <Object id="dxf_68ebe1fa03b110843e8e3cb3_58_nozzle_1" type="Plant/ProcessEquipment.Nozzle">
+                <Components property="Nodes">
+                  <Object id="dxf_68ebe1fa03b110843e8e3cb3_58_node_1" type="Plant/Piping.PipingNode"/>
+                </Components>
+                <Data property="SubTagName">
+                  <String>out</String>
+                </Data>
+              </Object>
+            </Components>
+            <Data property="TagName">
+              <String>WW100100</String>
+            </Data>
+          </Object>
+        </Components>
+      </Object>
+    </Components>
+    <Data property="OriginatingSystemName">
+      <String>Skipper P&amp;ID converter (draft inventory)</String>
+    </Data>
+    <Data property="OriginatingSystemVendorName">
+      <String>Process Intelligence Research, TU Delft</String>
+    </Data>
+    <Data property="OriginatingSystemVersion">
+      <String>2.3.0</String>
+    </Data>
+  </Object>
+</Model>
