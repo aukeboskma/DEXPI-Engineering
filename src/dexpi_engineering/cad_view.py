@@ -23,6 +23,7 @@ class Drawing(svg.SVGBackend):
         super().__init__()
         self.stack = []
         self.labels = {}
+        self.attribute_owners = {}
 
     def enter_entity(self, entity, properties):
         self.stack.append(entity)
@@ -31,12 +32,20 @@ class Drawing(svg.SVGBackend):
         if handle and kind in ("INSERT", "TEXT", "MTEXT", "ATTRIB", "ATTDEF"):
             value = entity.dxf.name if kind == "INSERT" else entity.plain_text()
             self.labels[handle] = [kind, value]
+            if kind == "ATTRIB" and handle in self.attribute_owners:
+                owner = self.attribute_owners[handle]
+                self.labels[handle] = [kind, entity.dxf.tag, value, f"Block #{owner}"]
 
     def exit_entity(self, entity):
         self.stack.pop()
 
     def store(self, record, properties):
         super().store(record, properties)
+        # Only instance attributes have unique handles across repeated inserts.
+        for entity in reversed(self.stack):
+            if entity.dxf.handle in self.attribute_owners:
+                record.handle = entity.dxf.handle
+                return
         for entity in self.stack:
             if entity.dxf.handle in self.labels:
                 record.handle = entity.dxf.handle
@@ -50,6 +59,9 @@ def cad_view(path):
         layer.on()
         layer.thaw()
     backend = Drawing()
+    inserts = list(doc.modelspace().query("INSERT"))
+    backend.attribute_owners = {a.dxf.handle: ref.dxf.handle for ref in inserts
+                                for a in ref.attribs if a.dxf.handle}
     config = Configuration(background_policy=BackgroundPolicy.WHITE)
     Frontend(RenderContext(doc), backend, config=config).draw_layout(doc.modelspace())
     box = backend.player().bbox()
@@ -62,7 +74,9 @@ def cad_view(path):
     labels = {key: value for key, value in backend.labels.items() if key in handles}
     hidden_handles = [e.dxf.handle for e in doc.modelspace() if e.dxf.layer.casefold() in hidden]
     frames = {}
-    for insert in doc.modelspace().query("INSERT"):
+    for insert in inserts:
+        hidden_handles.extend(a.dxf.handle for a in insert.attribs
+                              if insert.dxf.layer.casefold() in hidden or a.dxf.layer.casefold() in hidden)
         matrix = insert.matrix44()
         origin = matrix.transform((0, 0, 0))
         x = matrix.transform_direction((1, 0, 0))
