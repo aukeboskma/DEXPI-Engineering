@@ -18,6 +18,11 @@ def register(sub):
     for name in ("project-validate","project-candidates"):
         p=sub.add_parser(name,help="Review project integrity or find off-page link candidates")
         p.add_argument("project",type=Path)
+    p=sub.add_parser("project-diff",help="Compare two draft project revisions")
+    p.add_argument("project",type=Path);p.add_argument("new_project",type=Path)
+    p=sub.add_parser("matrix-rebind",help="Explicitly migrate a matrix if all referenced drawings are unchanged")
+    p.add_argument("project",type=Path);p.add_argument("new_project",type=Path);p.add_argument("matrix",type=Path)
+    p.add_argument("--reason",required=True);p.add_argument("--out",type=Path,required=True)
     p=sub.add_parser("project-export",help="Export combined DEXPI with reviewed numbered off-page references")
     p.add_argument("project",type=Path);p.add_argument("--out",type=Path,required=True)
     p=sub.add_parser("project-apply",help="Apply a revision-bound link proposal to a fresh project")
@@ -58,6 +63,14 @@ def run(args):
         data=project.validate(p)
     elif action=="project-candidates":
         data=project.candidates(p)
+    elif action=="project-diff":
+        from .revisions import compare
+        data=compare(p,project.read(args.new_project))
+    elif action=="matrix-rebind":
+        from .revisions import rebind_matrix
+        data=rebind_matrix(p,project.read(args.new_project),project.read(args.matrix),args.reason)
+        project.write(args.out,data)
+        return 0
     elif action=="project-export":
         from .project_export import export_project
         data=export_project(p,args.out)
@@ -83,4 +96,4 @@ def run(args):
     else:
         raise ValueError("Unsupported project command")
     print(json.dumps(data,ensure_ascii=False,indent=2))
-    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("found") is False) else 0
+    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("excluded") or data.get("dexpi_validation") or data.get("project_validation",{}).get("findings") or data.get("found") is False) else 0

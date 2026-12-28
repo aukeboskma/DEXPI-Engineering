@@ -128,7 +128,7 @@ dexpi-engineering project-export project-revision-2.json --out combined-dexpi
 
 The offline editor exports a revision-bound link proposal; the local server can apply it directly into a fresh output directory. Review reasons are mandatory. All outputs remain drafts. The combined XML contains both conceptual models and native `PipeOffPageConnectorReferenceByNumber` references (when reviewed connector numbers are unique on the destination drawing). Strict reload checks objects, ports, pipe endpoints and both connector-reference records. The project JSON preserves the individual drawing revisions and review provenance. Duplicate normalized tags or ambiguous connector numbers block combined XML export rather than merging assets or guessing references.
 
-Use `project-add` to append another context. To replace a sheet, first disconnect affected reviewed links in a new revision, then use `project-replace` with that sheet's revised context. Keep earlier revision files for audit. Validate and re-review the new connectors. Project integrity validation is structural; combined XML validation is performed by `project-export`, not by connector matching alone.
+Use `project-add` to append another context. To replace a sheet, first disconnect affected reviewed links in a new revision, then use `project-replace` with that sheet's revised context. Keep earlier revision files for audit. Use `project-diff old.json new.json` to compare changed drawing objects, port-state definitions, connections and links. Validate and re-review the new connectors. Project integrity validation is structural; combined XML validation is performed by `project-export`, not by connector matching alone.
 
 ## 6. Activation matrices and expected routes
 
@@ -144,7 +144,7 @@ dexpi-engineering matrix-validate project-revision-2.json matrix.json
 dexpi-engineering project-route multi-drawing-demo/project.json --medium product --start A SOURCE P --end B DESTINATION P --matrix multi-drawing-demo/matrix.json --step TRANSFER 20
 ```
 
-Repeat `--step SEQUENCE NUMBER` for multiple sequences. The browser currently selects one step at a time. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it.
+Repeat `--step SEQUENCE NUMBER` for multiple sequences. The browser currently selects one step at a time. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it. Use `matrix-rebind old-project.json new-project.json old-matrix.json --reason "Reviewed unchanged drawings" --out revised-matrix.json` only when every referenced drawing hash is unchanged. The new copy records the migration and flags routes for re-review. If a referenced drawing changed, manual matrix review is required.
 
 ## 7. Local AI / MCP
 

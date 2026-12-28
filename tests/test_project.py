@@ -200,3 +200,42 @@ class ProjectEditorTests(unittest.TestCase):
         p=fixture()
         p["project_id"]="</script><script>alert(1)</script>"
         self.assertNotIn("</script><script>alert(1)",render(p))
+
+class RevisionTests(unittest.TestCase):
+    def test_compare_link_and_add(self):
+        from dexpi_engineering.revisions import compare
+        old=fixture()
+        new=apply_links(old,proposal(old))
+        r=compare(old,new)
+        self.assertEqual(r["links"]["added"],["L1"])
+        self.assertTrue(r["direct_successor"])
+        self.assertTrue(r["matrix_review_required"])
+        latest=add_sheet(new,drawing("C","in"))
+        self.assertEqual(compare(new,latest)["sheets"]["added"],["C"])
+    def test_matrix_explicit_rebind_with_unchanged_referenced_sheet(self):
+        from dexpi_engineering.revisions import rebind_matrix
+        old=linked(True)
+        m=matrix(old)
+        new=add_sheet(old,drawing("C","in"))
+        revised=rebind_matrix(old,new,m,"Reviewed unchanged fictional valve; recheck routes")
+        self.assertEqual(revised["project_sha256"],digest(new))
+        self.assertTrue(revised["review_provenance"]["routes_require_review"])
+        self.assertEqual(m["project_sha256"],digest(old))
+        self.assertEqual(validate_matrix(new,revised)["steps"],1)
+    def test_rebind_refuses_changed_referenced_sheet(self):
+        from dexpi_engineering.revisions import rebind_matrix
+        old=linked(True)
+        without=apply_links(old,proposal(old,[{"id":"L1","kind":"disconnect","note":"Revise fictional source"}]))
+        altered=drawing("A","out",valve=True,remote="B");altered["source_id"]="fictional-A-v2"
+        new=add_sheet(without,altered,replace=True)
+        with self.assertRaises(ValueError): rebind_matrix(old,new,matrix(old),"Attempt to keep old matrix")
+    def test_compare_changed_edge_and_object(self):
+        from dexpi_engineering.revisions import compare
+        old=fixture(True)
+        altered=drawing("A","out",valve=True,remote="B")
+        altered["model"]["items"]["VALVE"]["tag"]="YV100101"
+        altered["model"]["conns"][0]["geom"]=[[0,0],[7,0],[8,0]]
+        new=add_sheet(old,altered,replace=True)
+        r=compare(old,new)["sheet_details"][0]
+        self.assertEqual(r["objects"]["changed"],["VALVE"])
+        self.assertEqual(r["connections"]["changed"],["A"])
