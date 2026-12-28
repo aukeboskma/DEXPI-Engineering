@@ -129,3 +129,19 @@ test('one click bridges consecutive five-unit crossings without connecting the c
     assert.ok(w.proposal().actions.every(a=>a.target.kind==='open'));
   }finally{close()}
 });
+
+test('object selection offers only free compatible ports and shows inferred media',()=>{
+  const fixture=structuredClone(data);
+  fixture.items.TA5={tag:'Tank',bb:[0,0,20,20]};
+  fixture.ports.push({item:'TA5',port:'Q',medium:'unknown',infer_medium:true,used:0,xy:[15,10]});
+  const {w,q,d,close}=setup(false,fixture);
+  try{
+    q('.issue').click();
+    q('.tag').dispatchEvent(new w.MouseEvent('click'));
+    assert.equal(d.querySelectorAll('.candidate').length,2);
+    assert.ok(q('#connect').disabled);
+    [...d.querySelectorAll('.candidate')].find(b=>b.textContent.includes('assign product')).click();
+    q('#connect').click();
+    assert.equal(w.proposal().actions[0].target.assign_medium,'product');
+  }finally{close()}
+});

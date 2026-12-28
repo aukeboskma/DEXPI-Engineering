@@ -107,3 +107,10 @@ Set Max gap in drawing units and use Propose gap joins before selecting an end.
 Only unique facing horizontal or vertical ends of the same known medium qualify.
 Review each proposed join. Unrecognized equipment may occupy a gap. Both ends of an intermediate segment may join distinct open ends. Splits and
 port edits remain exclusive. The default gap is five drawing units. Crossings are not converted to branches.
+
+## Object connections
+
+Select an open end and click a recognized object path or its tag. Choose a port
+if needed, then Add. Only free DXF ports with no assigned medium may inherit
+the pipe medium through an explicit proposal. Previously generated review
+files need regeneration to include handle ownership and inference metadata.

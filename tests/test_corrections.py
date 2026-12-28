@@ -67,6 +67,22 @@ class CorrectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply(c,proposal(c,{"kind":"open","id":"C|to"},source="C|from"))
 
+    def test_unassigned_dxf_port_requires_explicit_medium(self):
+        item = "TA100500"
+        self.c["supplied_context"] = {"dxf_import":{"objects":[{"id":item,"ports":[{"name":"P"}]}]}}
+        port = self.c["port_state_model"]["items"][item]["poorten"][0]
+        port["medium"] = "unknown"
+        t = {"kind":"port","item":item,"port":"P"}
+        with self.assertRaises(ValueError):
+            apply(self.c,proposal(self.c,t))
+        t["assign_medium"] = "product"
+        revised,_ = apply(self.c,proposal(self.c,t))
+        self.assertEqual(revised["port_state_model"]["items"][item]["poorten"][0]["medium"],"product")
+        self.assertEqual(port["medium"],"unknown")
+        port["medium"] = "water"
+        with self.assertRaises(ValueError):
+            apply(self.c,proposal(self.c,t))
+
     def test_reverse_orientation(self):
         r=projection(self.c)
         self.assertEqual(r["edges"][0]["points"],[[0,0],[8,0]])
