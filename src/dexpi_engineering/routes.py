@@ -201,7 +201,7 @@ def _physical_rows(tokens,records):
 
 
 @traced("route_analysis")
-def find_route(project, start, end, medium, matrix=None, selected=None, *, max_routes=32, search_budget=100000, observed_states=None):
+def find_route(project, start, end, medium, matrix=None, selected=None, *, max_routes=32, search_budget=100000, observed_states=None, end_medium=None):
     """Compute full structural corridor and a bounded list of simple routes.
 
     The legacy path field remains the shortest representative route. Coverage
@@ -216,8 +216,15 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
     if observed_states is not None and (matrix is not None or selected):
         raise ValueError("Observed feedback states cannot be combined with expected states")
     state,warnings=selections(project,matrix,selected or []) if matrix is not None else (observed_states or {},[])
-    adjacency,graph_warnings=graph(project,medium,state)
     a,b=node(start),node(end)
+    if end_medium is not None:
+        if not isinstance(end_medium,str) or not end_medium or "unknown" in (medium,end_medium):
+            raise ValueError("Select known physical media")
+        index=sheet_index(project)
+        for port,expected in ((a,medium),(b,end_medium)):
+            if index.get(port[0],{}).get("ports",{}).get(port)!=expected:
+                raise ValueError("Endpoint medium mismatch")
+    adjacency,graph_warnings=_graph(project,{medium,end_medium or medium},state)
     if a==b:
         raise ValueError("Select distinct start and end ports")
     if a not in adjacency or b not in adjacency:
@@ -255,6 +262,7 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
     reachable_cycle_rank=reachable_graph.number_of_edges()-reachable_graph.number_of_nodes()+1
     emit("route_analyzed","INFO" if found else "WARNING",found=found,routes=len(routes),coverage_complete=True,findings=len(warnings)+len(graph_warnings))
     return {"status":"draft","found":found,"medium":medium,
+            **({"end_medium":end_medium} if end_medium else {}),
             "mode":"feedback_indicated_connectivity" if observed_states is not None else "expected_step_connectivity" if selected else "structural_connectivity",
             "start":start,"end":end,"path":shortest,"routes":routes,
             "route_edges":_physical_rows(on_route,records),"route_internal_groups":internal_groups,

@@ -52,3 +52,10 @@ Choose Tank for large block references. Set each port medium from the configured
 pipe layers or leave it inferred. Separate media may meet at different valve ports.
 Loose outlines are not automatically classified as equipment. Check routes
 separately before assuming that fluid can pass through a valve.
+
+## Interactive medium transitions
+
+Route tracing defaults to one medium. Select a different End medium to trace
+through declared internal connections in a selected state. Saved route checks
+and replay remain single-medium. The mixed-media regression checks both open
+and closed valve positions. No direct joining of different pipe media is allowed.

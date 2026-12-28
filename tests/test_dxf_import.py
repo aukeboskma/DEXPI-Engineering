@@ -50,7 +50,7 @@ class FolderImportTests(unittest.TestCase):
             doc.saveas(path)
             blocks = {"VESSEL":{"class":"Tank","ports":{"out":[100,0]}},
                       "V":{"class":"OperatedValve","ports":{"A":[-1,0],"B":[1,0]},
-                           "port_media":{"A":"product","B":"water"},"states":{"open":[["A","B"]]}}}
+                           "port_media":{"A":"product","B":"water"},"states":{"open":[["A","B"]],"closed":[]}}}
             rules = Path(tmp)/"rules.json"
             rules.write_text(json.dumps(dict(TEMPLATE,blocks=blocks,pipe_layers={"P":"product","W":"water"})))
             draft = extract(path,rules)
@@ -60,6 +60,17 @@ class FolderImportTests(unittest.TestCase):
             self.assertEqual(len(draft["links"]),3)
             ports = ctx["port_state_model"]["items"][valve["id"]]["poorten"]
             self.assertEqual([p["medium"] for p in ports],["product","water"])
+
+            from dexpi_engineering.routes import find_route
+            draft_project = project.create("Mixed",[ctx])
+            start = {"sheet":"Sheet","item":tank["id"],"port":"out"}
+            end = {"sheet":"Sheet","item":valve["id"],"port":"B"}
+            with self.assertRaises(ValueError):
+                find_route(draft_project,start,end,"product")
+            for state in ("closed","open"):
+                observed = {("Sheet",valve["id"]):{"conditional":False,"state":state,"active":state=="open"}}
+                route = find_route(draft_project,start,end,"product",end_medium="water",observed_states=observed)
+                self.assertEqual(route["found"],state=="open")
 
     def test_preview_before_recognition(self):
         from dexpi_engineering.import_wizard import preview_drawing
