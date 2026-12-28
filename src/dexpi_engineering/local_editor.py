@@ -4,6 +4,7 @@ from pathlib import Path
 import json
 import secrets
 from . import eventlog
+from .http_request import read_body, discard_body
 from .corrections import digest
 
 from .connection_editor import render_editor
@@ -48,16 +49,16 @@ def make_server(context, ledger, geometry, out, port=8765):
         def do_POST(self):
             if (not self.trusted_host() or not secrets.compare_digest(
                     self.headers.get("X-Review-Token", ""), token)):
+                discard_body(self, 1024*1024)
                 return self.reply(403, {"error":"Invalid local review session"})
             if self.path not in ("/validate", "/apply"):
+                discard_body(self, 1024*1024)
                 return self.reply(404, {"error":"Not found"})
             try:
+                body = read_body(self, 1024*1024)
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON")
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 1024*1024:
-                    raise ValueError("Invalid request size")
-                proposal = json.loads(self.rfile.read(size))
+                proposal = json.loads(body)
                 if not isinstance(proposal, dict) or not proposal.get("actions"):
                     raise ValueError("At least one review action is required")
                 result = validate_and_export(context, proposal, out if self.path == "/apply" else None)

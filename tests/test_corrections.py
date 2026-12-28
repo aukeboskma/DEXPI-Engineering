@@ -130,7 +130,9 @@ class LocalEditorTests(unittest.TestCase):
                         client.request("POST",path,body,{"Content-Type":"application/json","X-Review-Token":token})
                         r=client.getresponse()
                         return r.status,json.loads(r.read())
-                    self.assertEqual(post("/apply","invalid")[0],403)
+                    for _ in range(3):
+                        self.assertEqual(post("/apply","invalid")[0],403)
+                    self.assertEqual(post("/unknown",token)[0],404)
                     self.assertFalse(out.exists())
                     status,data=post("/validate",token)
                     self.assertEqual(status,200,data)
