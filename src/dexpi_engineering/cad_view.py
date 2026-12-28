@@ -1,0 +1,58 @@
+"""Local modelspace rendering with selectable source entities."""
+import ezdxf
+from ezdxf.addons.drawing import Frontend, RenderContext, layout, svg
+from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy
+
+
+class Paths(svg.SVGRenderBackend):
+    def add_strokes(self, d, properties):
+        super().add_strokes(d, properties)
+        if d:
+            self.entities[-1].set("data-handle", properties.handle)
+
+    def add_filling(self, d, properties):
+        super().add_filling(d, properties)
+        if d:
+            self.entities[-1].set("data-handle", properties.handle)
+
+
+class Drawing(svg.SVGBackend):
+    make_backend = staticmethod(Paths)
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.labels = {}
+
+    def enter_entity(self, entity, properties):
+        self.stack.append(entity)
+        kind = entity.dxftype()
+        handle = entity.dxf.handle
+        if handle and kind in ("INSERT", "TEXT", "MTEXT", "ATTRIB", "ATTDEF"):
+            value = entity.dxf.name if kind == "INSERT" else entity.plain_text()
+            self.labels[handle] = [kind, value]
+
+    def exit_entity(self, entity):
+        self.stack.pop()
+
+    def store(self, record, properties):
+        super().store(record, properties)
+        for entity in self.stack:
+            if entity.dxf.handle in self.labels:
+                record.handle = entity.dxf.handle
+                break
+
+
+def cad_view(path):
+    doc = ezdxf.readfile(path)
+    backend = Drawing()
+    config = Configuration(background_policy=BackgroundPolicy.WHITE)
+    Frontend(RenderContext(doc), backend, config=config).draw_layout(doc.modelspace())
+    box = backend.player().bbox()
+    if not box.has_data:
+        return None
+    root = backend.get_xml_root_element(layout.Page(0, 0))
+    if not root.get("viewBox"):
+        return None
+    return dict(svg=svg.ET.tostring(root, encoding="unicode"), labels=backend.labels,
+                bounds=[box.extmin.x, -box.extmax.y, box.size.x, box.size.y])

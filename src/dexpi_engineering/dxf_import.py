@@ -7,6 +7,7 @@ from hashlib import sha256
 
 from . import project, eventlog
 from .extract import extract, inventory, load_rules
+from .cad_view import cad_view
 from .connection_editor import write_editor
 
 KINDS = {"Tank":"tank", "CentrifugalPump":"centrifugal_pump", "HeatExchanger":"heat_exchanger",
@@ -123,7 +124,12 @@ def import_folder(folder, rules, out, project_id, progress=None):
             # Offline local correction proposal editor. Actual XML validation is separate.
             ledger={"findings":draft["findings"],"summary":{"mapped_partial":sum(
                 any(e[s]["item"].startswith("OPEN:") for s in ("from","to")) for e in context["model"]["conns"])}}
-            write_editor(dest/"connection-review.html",context,ledger)
+            try:
+                cad = cad_view(path)
+            except Exception:
+                cad = None
+                ledger["findings"].append({"code":"cad_render_failed","detail":"CAD rendering failed"})
+            write_editor(dest/"connection-review.html",context,ledger,cad=cad)
             contexts.append(context)
             row.update(status="review" if draft["findings"] else "imported",summary=draft["summary"],directory=dest.relative_to(out).as_posix())
             eventlog.emit("dxf_sheet_imported",action="folder-import",findings=len(draft["findings"]))
