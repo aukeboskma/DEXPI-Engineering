@@ -2,8 +2,8 @@
 
 ## Current checkpoint
 
-PRs #13 through #17 are merged. Release preparation started at b6404ad.
-Check GitHub Releases and Windows portable build status for v0.9.0-beta.1.
+PRs #13 through #18 are merged. The Windows beta is published.
+Check branch codex/rule-roundtrip for the post-release designer fix.
 Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first.
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
@@ -26,13 +26,19 @@ derived previews, site rules, logs, or real identifiers. Use fictional tests.
   a direct click on the lettering selected the attribute and disabled Design.
   This sampled one visible attribute per sheet. Full visual parity remains unverified.
 
+- Tested both private drawings separately in headless Edge. For each, selected
+  two nearby blocks as a test assembly, placed two trial ports, saved open and
+  closed states, exported JSON and ran the wizard's import_folder backend.
+  Reopened the saved project in Edge and compared the full rule. Repeated with
+  a lowercase rule key and verified the second export matched without duplicates.
+  These were workflow samples, not verified engineering assignments. Native
+  file dialogs were not tested. No private fixtures are stored in this repo.
+- Post-release checks passed 12 Node tests and 118 Python tests with one skip.
+
 ## Next small changes
 
-1. Test exported
-   compound valve rules through reimport, including rotated ports and state groups.
-2. Review graphical connection correction in the sheet editor. Test open ends,
+1. Review graphical connection correction in the sheet editor. Test open ends,
    waypoints and port or pipe targets, including rejection of stale revisions.
-3. Expose paginated connection geometry and open ends in mcp_server.py using
+2. Expose paginated connection geometry and open ends in mcp_server.py using
    corrections.projection. In a separate PR add dry-run proposal validation.
    Local Qwen integration is untested. Never auto-approve or mutate the source.
-4. Finish end-to-end verification and release notes before tagging the beta.
