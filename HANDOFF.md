@@ -8,6 +8,13 @@ Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
 
+## Equipment and port media
+
+Choose Tank for large block references. Set each port medium from the configured
+pipe layers or leave it inferred. Separate media may meet at different valve ports.
+Loose outlines are not automatically classified as equipment. Check routes
+separately before assuming that fluid can pass through a valve.
+
 ## Verified
 
 - Folder import > select drawing > Preview CAD > search for a tag or value.
@@ -45,10 +52,3 @@ derived previews, site rules, logs, or real identifiers. Use fictional tests.
 2. Expose paginated connection geometry and open ends in mcp_server.py using
    corrections.projection. In a separate PR add dry-run proposal validation.
    Local Qwen integration is untested. Never auto-approve or mutate the source.
-
-## Equipment and port media
-
-Choose Tank for large block references. Set each port medium from the configured
-pipe layers or leave it inferred. Separate media may meet at different valve ports.
-Loose outlines are not automatically classified as equipment. Check routes
-separately before assuming that fluid can pass through a valve.
