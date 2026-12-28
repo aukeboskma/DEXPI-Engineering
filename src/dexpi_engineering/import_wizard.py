@@ -25,6 +25,22 @@ TEMPLATE = {
 }
 
 
+def preview_drawing(path, rules, target):
+    from hashlib import sha256
+    from .cad_view import cad_view
+    from .dxf_import import to_context
+    from .project import create
+    from .project_editor import write_editor
+
+    if not isinstance(rules, dict) or not isinstance(rules.get("blocks"), dict):
+        raise ValueError("Provide a rules object with a blocks dictionary.")
+    draft = {"source": {"sha256": sha256(path.read_bytes()).hexdigest()},
+             "objects": [], "pipes": [], "links": [], "summary": {}, "findings": []}
+    context = to_context(draft, path.stem)
+    context["supplied_context"]["dxf_import"].update(cad=cad_view(path), rules=rules)
+    write_editor(target, create("CAD preview", [context]))
+
+
 def show_wizard(root, output_parent, on_project):
     import tkinter as tk
     from tkinter import ttk, filedialog, messagebox
@@ -137,7 +153,7 @@ def show_wizard(root, output_parent, on_project):
     def locked(value):
         nonlocal running
         running=value
-        for widget in controls+[scan_button,load_button,inspect_button,run_button]:
+        for widget in controls+[scan_button,load_button,inspect_button,preview_button,run_button]:
             widget.configure(state="disabled" if value else "normal")
         rules.configure(state="disabled" if value else "normal")
         use.configure(state="disabled");review.configure(state="disabled")
@@ -197,6 +213,19 @@ def show_wizard(root, output_parent, on_project):
         else:win.destroy()
     scan_button=ttk.Button(bar,text="Scan folder",command=scan);scan_button.pack(side="left",padx=3)
     load_button=ttk.Button(bar,text="Load rules…",command=load_rules_file);load_button.pack(side="left",padx=3)
+    def preview():
+        try:
+            path = paths[selected()]
+            if not dest.get().strip() or not Path(dest.get()).is_dir():
+                raise ValueError("Choose an existing output parent.")
+            target = Path(dest.get()).resolve()/f"cad-preview-{uuid.uuid4().hex}.html"
+            preview_drawing(path, json.loads(rules.get("1.0","end-1c")), target)
+            status.set(f"Preview saved to {target.name}. Export rules there, then use Load rules here.")
+            webbrowser.open(target.as_uri()+"#cad")
+        except Exception as exc:
+            messagebox.showerror("CAD preview", str(exc), parent=win)
+    preview_button=ttk.Button(bar,text="Preview CAD",command=preview)
+    preview_button.pack(side="left",padx=3)
     inspect_button=ttk.Button(bar,text="Drawing details",command=details);inspect_button.pack(side="left",padx=3)
     run_button=ttk.Button(bar,text="Import folder",command=start);run_button.pack(side="left",padx=3)
     review=ttk.Button(bar,text="Review drawing",command=open_review,state="disabled");review.pack(side="left",padx=3)
