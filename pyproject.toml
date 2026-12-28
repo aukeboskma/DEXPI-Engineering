@@ -1,24 +1,23 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dexpi-engineering"
-version = "0.9.0b3"
-description = "Review-first DXF P&ID extraction and DEXPI inventory export"
-requires-python = ">=3.12"
-dependencies = ["Pillow>=10", "ezdxf==1.4.5", "networkx>=3.2,<4", "openpyxl==3.1.5", "defusedxml==0.7.1"]
+version = "1.0.0"
+description = "P&ID's (DXF) inladen, automatisch herstellen, nakijken en exporteren als DEXPI 2.0.1"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["ezdxf>=1.4", "shapely>=2.1", "networkx>=3.4", "starlette>=0.46", "uvicorn>=0.34", "python-multipart>=0.0.20", "mcp>=2.3", "pydantic>=2.10", "lxml>=5.3", "pillow>=11"]
 
 [project.optional-dependencies]
-dexpi = ["pydexpi==2.3.0"]
-mcp = ["mcp==1.30.0"]
-portable = ["pyinstaller==6.17.0"]
+dev = ["pytest>=8", "httpx>=0.28"]
 
 [project.scripts]
-dexpi-engineering = "dexpi_engineering.cli:main"
+dexpi-engineering = "dexpi_engineering.__main__:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+include = ["dexpi_engineering*"]
 
 [tool.setuptools.package-data]
-dexpi_engineering = ["editor.html", "editor.js", "project_editor.html", "project_editor.js"]
+dexpi_engineering = ["web/*", "vendor/dexpi_2.0.1/*"]
