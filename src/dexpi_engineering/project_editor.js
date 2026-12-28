@@ -7,6 +7,7 @@ const connectors=D.report.connectors.filter(c=>c.usable),byKey=new Map(connector
 const objects=D.sheets.flatMap(s=>s.items.map(i=>({...i,sheet:s.id}))),objKey=o=>JSON.stringify([o.sheet,o.item??o.id]);
 const ports=objects.flatMap(o=>o.ports.map(p=>({sheet:o.sheet,item:o.id,...p})));
 const colors=new Map([...new Set(ports.map(p=>p.medium))].sort().map((m,i)=>[m,['#187ea6','#159b78','#9b6fc5','#c78032','#5875bb','#a34e66'][i%6]]));
+let linkValidationKey=null,linkValidationSequence=0,applyingLinks=false;
 let actions=[],matrix=JSON.parse(JSON.stringify(D.matrix)),seqIndex=0,serial=0,importKind='',savedProject=false,savedMatrix=false;
 function status(s){$('status').textContent=s}
 function option(select,value,text){const o=E('option',text);o.value=value;select.append(o)}
@@ -61,15 +62,26 @@ function renderLinks(){
   $('candidates').replaceChildren();for(const c of D.candidates){if(used.has(key(c.out))||used.has(key(c.in)))continue;const div=E('div');div.className='candidate';div.append(E('span',c.out.sheet+' → '+c.in.sheet+' · '+c.code+(c.ambiguous?' · ambiguous':'')));const b=E('button','Select');b.onclick=()=>{$('out').value=key(c.out);$('in').value=key(c.in);renderLinks()};div.append(b);$('candidates').append(div)}
   if(!$('candidates').children.length)$('candidates').append(E('p','No unused exact matches. Manual review remains available.'));
   $('link-list').replaceChildren();for(const l of links){const d=E('div');d.className='link';d.append(E('span',l.out.sheet+' / '+l.out.item+' → '+l.in.sheet+' / '+l.in.item+(l.proposed?' · proposed':'')));const b=E('button','Unlink');b.onclick=()=>{try{const note=$('note').value;const next=[...actions,{kind:'disconnect',id:l.id,note}];checkLinks(next);actions=next;renderLinks();status('Disconnection proposed.')}catch(e){status(e.message)}};d.append(b);$('link-list').append(d)}
-  $('undo-link').disabled=!actions.length;$('apply-links').hidden=!D.session;$('apply-links').disabled=!actions.length||savedProject;
-  $('link-validation').textContent=actions.length?actions.length+' proposed action(s). Local checks passed; backend validation is required.':'No pending link actions.';
+  $('undo-link').disabled=!actions.length;$('apply-links').hidden=!D.session;if(!D.session)$('apply-links').disabled=true;
+  if(!D.session)$('link-validation').textContent=actions.length?actions.length+' proposed action(s). Local checks passed; backend validation is required.':'No pending link actions.';
+  else validateLinkProposal();
   $('metrics').replaceChildren();for(const [n,v] of [['Drawings',D.report.sheets],['Objects',D.report.items],['Physical pipes',D.report.physical_edges],['Reviewed links',D.links.length],['Proposed actions',actions.length]]){const m=E('div');m.className='metric';m.append(E('strong',v),E('span',n));$('metrics').append(m)}
 }
 $('add-link').onclick=()=>{try{const [a,b]=selected();if(!a||!b)throw Error('Select both connectors.');const next=[...actions,{kind:'connect',id:'review-'+Date.now()+'-'+(++serial),out:ref(a),in:ref(b),note:$('note').value}];checkLinks(next);actions=next;renderLinks();status('Link proposed; original project unchanged.')}catch(e){status(e.message)}};
 $('undo-link').onclick=()=>{actions.pop();renderLinks();status('Last action removed.')};$('out').onchange=renderLinks;$('in').onchange=renderLinks;
 $('export-links').onclick=()=>download('project-link-proposal.json',patch());
+function validateLinkProposal(){
+  const snapshot=patch(),k=JSON.stringify(snapshot);
+  if(k===linkValidationKey)return;
+  linkValidationKey=k;const seq=++linkValidationSequence;
+  $('apply-links').disabled=true;
+  const box=$('link-validation');box.className='notice';
+  if(!actions.length){box.textContent='No pending link actions.';return}
+  box.textContent='Validating project link proposal…';
+  request('/validate-links',snapshot).then(r=>{if(seq!==linkValidationSequence)return;box.textContent='Structural validation passed · '+r.links+' reviewed link(s) in the proposed draft. '+(r.findings?.length??0)+' remaining findings. Native XML validation is a separate export.';box.className='notice success';$('apply-links').disabled=savedProject||applyingLinks}).catch(e=>{if(seq!==linkValidationSequence)return;box.textContent='Validation refused: '+e.message;$('apply-links').disabled=true});
+}
 async function request(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Review-Token':D.session.token},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw Error(j.error||'Request refused');return j.result}
-$('apply-links').onclick=async()=>{if(savedProject)return;const snapshot=patch();$('apply-links').disabled=true;try{const result=await request('/apply-links',snapshot);savedProject=true;status('New draft saved. Reopen it for further review.');$('link-validation').textContent='New project revision '+result.revision+' saved with '+result.links+' reviewed link(s).';$('link-validation').className='notice success'}catch(e){status(e.message);$('apply-links').disabled=false}};
+$('apply-links').onclick=async()=>{if(savedProject||applyingLinks||$('apply-links').disabled)return;const snapshot=patch();applyingLinks=true;$('apply-links').disabled=true;try{const result=await request('/apply-links',snapshot);savedProject=true;status('New draft saved. Reopen it for further review.');$('link-validation').textContent='New project revision '+result.revision+' saved with '+result.links+' reviewed link(s).';$('link-validation').className='notice success'}catch(e){status(e.message);$('apply-links').disabled=false}finally{applyingLinks=false;if(savedProject)$('apply-links').disabled=true}};
 function current(){return matrix.sequences[seqIndex]}
 function checkMatrix(m){
   if(m.format!==D.matrix.format||m.schema_version!==1||m.project_sha256!==D.report.sha256||!Array.isArray(m.sequences))throw Error('Matrix does not match project revision.');
@@ -103,7 +115,7 @@ $('add-sequence').onclick=()=>{const id=$('sequence-id').value.trim(),name=$('se
 $('add-step').onclick=()=>{const s=current(),n=Number($('step-number').value),name=$('step-name').value.trim();if(!$('step-number').value||!Number.isInteger(n)||!name||s.steps.some(x=>x.number===n)){status('Enter a unique integer step and name.');return}s.steps.push({number:n,name,activations:[]});s.steps.sort((a,b)=>a.number-b.number);editMatrix()};
 $('remove-sequence').onclick=()=>{matrix.sequences.splice(seqIndex,1);seqIndex=Math.max(0,seqIndex-1);editMatrix()};$('object-filter').oninput=renderMatrix;
 $('export-matrix').onclick=()=>{try{checkMatrix(matrix);download('activation-matrix.json',matrix);status('Matrix exported.')}catch(e){status(e.message)}};
-$('save-matrix').onclick=async()=>{try{checkMatrix(matrix);$('save-matrix').disabled=true;const r=await request('/save-matrix',matrix);savedMatrix=true;$('matrix-validation').textContent='Saved '+r.sequences+' sequence(s), '+r.steps+' step(s) for this revision.';$('matrix-validation').className='notice success'}catch(e){status(e.message);$('save-matrix').disabled=false}};
+$('save-matrix').onclick=async()=>{try{checkMatrix(matrix);$('save-matrix').disabled=true;const r=await request('/save-matrix',matrix);savedMatrix=true;$('matrix-validation').textContent='Saved '+r.sequences+' sequence(s), '+r.steps+' step(s) for base revision '+D.report.revision+'.';$('matrix-validation').className='notice success'}catch(e){status(e.message);$('save-matrix').disabled=false}};
 function renderRouteOptions(){
   const old=$('route-step').value;$('route-step').replaceChildren();option($('route-step'),'','Structural only');
   for(const s of matrix.sequences)for(const st of s.steps)option($('route-step'),JSON.stringify({sequence:s.id,step:st.number}),s.id+' / '+st.number+' · '+st.name);$('route-step').value=old;

@@ -97,11 +97,11 @@ def make_server(project,matrix,out,port=8766):
                     revised=apply_links(project,data)
                     result=validate(revised)
                     if self.path=="/apply-links":
-                        save("project.json",revised)
+                        save(f"project-revision-{revised['revision']}.json",revised)
                 elif self.path in ("/validate-matrix","/save-matrix"):
                     result=validate_matrix(project,data)
                     if self.path=="/save-matrix":
-                        save("matrix.json",data)
+                        save(f"matrix-revision-{project['revision']}.json",data)
                 elif self.path=="/route":
                     result=find_route(project,data["start"],data["end"],data["medium"],data.get("matrix"),data.get("selected"))
                 else:

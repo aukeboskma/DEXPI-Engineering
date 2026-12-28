@@ -187,7 +187,7 @@ class ProjectEditorTests(unittest.TestCase):
                     self.assertEqual(status,200,r);self.assertTrue(r["result"]["found"])
                     self.assertFalse(out.exists())
                     self.assertEqual(post("/save-matrix",matrix(p))[0],200)
-                    self.assertTrue((out/"matrix.json").exists())
+                    self.assertTrue((out/f"matrix-revision-{p['revision']}.json").exists())
                     self.assertEqual(post("/save-matrix",matrix(p))[0],400)
                     remove=proposal(p,[{"id":"L1","kind":"disconnect","note":"Fictional revision"}])
                     self.assertEqual(post("/apply-links",remove)[0],200)

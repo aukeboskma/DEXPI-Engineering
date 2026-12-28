@@ -24,7 +24,7 @@ test('candidate review, reason required, undo, local save',async()=>{
   q('.candidate button').click();q('#add-link').click();assert.match(q('#status').textContent,/reason required/);
   q('#note').value='Reviewed fictional link';q('#add-link').click();assert.match(q('#link-list').textContent,/proposed/);
   q('#undo-link').click();assert.equal(q('#link-list').children.length,0);
-  q('#add-link').click();await q('#apply-links').onclick();assert.equal(requests[0].path,'/apply-links');assert.match(q('#link-validation').textContent,/revision 2 saved/);
+  q('#add-link').click();assert(q('#apply-links').disabled);await new Promise(resolve=>setImmediate(resolve));assert(!q('#apply-links').disabled);await q('#apply-links').onclick();assert(requests.some(r=>r.path==='/validate-links'));assert.equal(requests.at(-1).path,'/apply-links');assert.match(q('#link-validation').textContent,/revision 2 saved/);
  }finally{close()}
 });
 test('matrix sequence, step, explicit activation and backend save',async()=>{
