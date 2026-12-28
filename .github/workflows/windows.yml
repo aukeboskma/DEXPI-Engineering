@@ -1,0 +1,28 @@
+name: Test en Windows-programma
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bouw:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -e .[dev] pyinstaller
+      - run: pytest -q tests
+      - run: pyinstaller --noconfirm --name DEXPI-Engineering --add-data "dexpi_engineering/web;dexpi_engineering/web" --add-data "dexpi_engineering/vendor/dexpi_2.0.1;dexpi_engineering/vendor/dexpi_2.0.1" --collect-all ezdxf --collect-submodules mcp.server --exclude-module mcp.cli --collect-submodules uvicorn --copy-metadata mcp bouw_start.py
+      - name: Proef of het programma start
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/DEXPI-Engineering/DEXPI-Engineering.exe -ArgumentList "--geen-browser","--poort","8799","--map","proef" -PassThru
+          Start-Sleep 12
+          (Invoke-WebRequest http://127.0.0.1:8799/api/status).Content
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with: { name: DEXPI-Engineering-windows, path: dist/DEXPI-Engineering }

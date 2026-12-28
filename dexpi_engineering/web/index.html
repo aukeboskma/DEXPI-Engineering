@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEXPI Engineering</title><link rel="stylesheet" href="/web/app.css"><link rel="icon" href="data:,"></head>
+<body>
+<header>
+  <button id="projknop" class="stil" title="Project kiezen"><b id="projnaam">Geen project</b> ▾</button>
+  <nav id="stappen"><button data-stap="inladen">1 Inladen</button><button data-stap="nakijken">2 Nakijken</button><button data-stap="exporteren">3 Exporteren</button></nav>
+  <div class="zoek"><input id="zoek" placeholder="Zoek een tag, bijv. PV1001  (Ctrl+F)" autocomplete="off"><div id="zoekuit" class="zwever" hidden></div></div>
+  <button id="ongedaan" class="stil" title="Ongedaan maken (Ctrl+Z)">↶</button><button id="opnieuw" class="stil" title="Opnieuw (Ctrl+Y)">↷</button>
+  <span id="bewaard" title="Elke wijziging wordt meteen opgeslagen">✓ Opgeslagen</span>
+  <button id="aiknop" class="stil">AI-koppeling</button>
+  <button id="hulpknop" class="stil" title="Bediening (?)">?</button>
+</header>
+<main id="v-inladen" class="pagina" hidden></main>
+<main id="v-exporteren" class="pagina" hidden></main>
+<main id="v-nakijken" hidden>
+  <aside id="links"><label class="regel"><input type="checkbox" id="alleenwerk"> Alleen tekeningen met werk</label><div id="tekeningen"></div></aside>
+  <section id="midden"><canvas id="doek" tabindex="0"></canvas>
+    <div id="balk">
+      <button data-stand="kies" title="Kiezen en slepen (Esc)">Kiezen</button><button data-stand="verbind" title="Twee punten verbinden (V)">Verbinden <kbd>V</kbd></button>
+      <button data-stand="knip" title="Leiding doorknippen (K)">Knippen <kbd>K</kbd></button><button data-stand="nieuw" title="Gemist onderdeel toevoegen (N)">Onderdeel <kbd>N</kbd></button>
+      <select id="nieuwtype" hidden></select><span class="streep"></span><button id="passend" title="Hele tekening (H)">Hele tekening <kbd>H</kbd></button></div>
+    <div id="tip"></div><div id="legenda"></div></section>
+  <aside id="rechts"><div id="tabs"></div><div id="paneel"></div></aside>
+</main>
+<div id="projmenu" class="zwever" hidden></div><div id="aimenu" class="zwever" hidden></div>
+<dialog id="hulp"></dialog><div id="melding" role="status"></div>
+<input type="file" id="bestanden" multiple accept=".dxf,.DXF" hidden><input type="file" id="mapkeuze" webkitdirectory hidden>
+<script src="/web/app.js"></script></body></html>

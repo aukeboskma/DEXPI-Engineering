@@ -1,23 +1,26 @@
 # Working in this repository
 
-This repository contains the standalone DEXPI Engineering / P&ID converter. Both human and automated contributors use these rules.
+This repository contains DEXPI Engineering. Both human and automated contributors use these rules.
 
 ## Git workflow
 - Develop each feature or fix on a branch based on the latest main.
 - Use small descriptive commits; create pull requests with scope, test evidence, and known limitations.
 - Do not merge other contributors' work or force-push without explicit approval.
-- Keep this document and README up to date; discuss larger changes via issues.
+- Keep this document, README and CHANGELOG up to date.
 
 ## Data boundary
-- Keep all real drawings, plant identifiers, exports, PLC code, logs, database contents, and credentials outside Git. Only fictional examples and tests belong here, even while the repo is private.
-- Never commit files generated from a real drawing. Use private offline working directories and review exported artifacts separately.
-- Never write to a PLC, make runtime changes, or mark inferred topology approved automatically. Preserve source identifiers and revision provenance.
-- Connections, valve states and flow direction are review proposals, not process authorisation.
+- Keep all real drawings, plant identifiers, exports, PLC code, logs, project files (`.dexpiproj`) and credentials outside Git. Only fictional examples and tests belong here.
+- Never write to a PLC.
 - Check staged changes for private data and secrets before pushing.
 
+## Design rules (since 1.0.0)
+- An edit by the user or the AI is saved immediately and is final. There are no proposals to apply afterwards.
+- Every automatic repair records what was done, why and how certain it is, and can be reverted on its own.
+- The editor and the AI use the same operations in `bewerken.py`.
+- Connections, valve states and flow direction come from drawings; they are not process authorisation.
+
 ## Quality gates
-- Run `python -m unittest discover -s tests -v` with `.[dexpi]` installed before requesting review.
-- Keep optional DEXPI validation and strict XML roundtrips in tests. No claimed validation beyond actual coverage.
-- Add a regression test for new recognition rules or correction behavior.
-- Keep the recognition engine, visual editor, and DEXPI adapter modular. Do not copy third-party project code or introduce licenses without review.
-- Future editor correction files must be explicit, revision-bound proposals; validate on application to a new model, never silently change the original.
+- Run `pytest` with `.[dev]` installed before requesting review.
+- Keep DEXPI validation in the tests. No claimed validation beyond actual coverage.
+- Add a regression test for new recognition rules or repair behavior.
+- Do not introduce third-party code or licenses without review.

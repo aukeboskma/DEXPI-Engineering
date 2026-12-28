@@ -1,0 +1,222 @@
+"""Tests op een zelfgemaakte tekening; er zit geen fabrieksdata in de repository."""
+import asyncio
+import json
+import shutil
+
+import ezdxf
+import pytest
+
+from dexpi_engineering import bewerken, exporteren, inlezen, werklijst
+from dexpi_engineering.mcp_tools import maak as maak_mcp
+from dexpi_engineering.project import Fout, Project
+from dexpi_engineering.server import App, Bewaker, maak
+
+
+def dxf(pad, code="A01", naar="9002", extra=False, verschuif=0.0):
+    d = ezdxf.new()
+    for n in ("CP_Process", "CP_CIP", "CP_Item"):
+        d.layers.add(n)
+    b = d.blocks.new("FK0018")  # vlinderklep 5 x 5
+    b.add_lwpolyline([(-2.5, -2.5), (2.5, -2.5), (2.5, 2.5), (-2.5, 2.5)], close=True)
+    b = d.blocks.new("FE0085")  # afvoer
+    b.add_lwpolyline([(-2, 0), (0, -3), (2, 0)])
+    m = d.modelspace()
+    L = lambda laag, *p: m.add_lwpolyline(p, dxfattribs={"layer": laag})
+    L("CP_Process", (0, 0), (47.5, 0))            # leiding naar klep
+    m.add_blockref("FK0018", (50, 0))
+    m.add_text("PV900101", height=2.5, dxfattribs={"layer": "CP_Item", "insert": (46, 5)})
+    L("CP_Process", (52.5, 0), (78, 0))           # onderbreking waar de CIP-leiding kruist
+    L("CP_Process", (82, 0), (120, 0))
+    L("CP_CIP", (80, -30), (80, 30))
+    L("CP_Process", (30, 0.4), (30, 20))          # T-stuk dat net niet aansluit
+    L("CP_Process", (100, 0), (100, -10 + verschuif))  # recht boven een afvoer
+    m.add_blockref("FE0085", (100, -14))
+    if extra:
+        L("CP_Process", (0, 40), (20, 40))
+    d.saveas(pad)
+
+
+@pytest.fixture
+def p(tmp_path):
+    dxf(tmp_path / "9001_Proef_Rev1.dxf")
+    q = Project(tmp_path / "t.dexpiproj")
+    inlezen.laad(q, [tmp_path / "9001_Proef_Rev1.dxf"])
+    yield q
+    q.sluit()
+
+
+def heel(p):
+    """verwijzingen in het model kloppen"""
+    for c in p.conns.values():
+        for e in "ab":
+            assert c[e] in p.items, c
+            if p.items[c[e]]["type"] not in ("knoop", "eind", "grens", "instrument"):
+                assert f"{c[e]}|{c[e + 'p']}" in p.ports, c
+    for i in p.items.values():
+        n = sum(2 if p.conns[c]["a"] == p.conns[c]["b"] else 1 for c in p.aan[i["id"]])
+        if i["type"] == "eind":
+            assert n == 1, i
+        if i["type"] == "knoop":
+            assert n >= 2, i
+
+
+def stand(p):
+    from dexpi_engineering.project import _kaal
+    return {t: {k: _kaal(t, v) for k, v in getattr(p, t).items()} for t in ("items", "ports", "conns")}
+
+
+def test_inladen_en_herstel(p):
+    heel(p)
+    assert p.item("PV900101")["type"] == "vlinder"
+    ops = {c["op"] for c in p.changes}
+    assert {"onderbreking", "t_stuk", "afvoer"} & ops == {"onderbreking", "t_stuk", "afvoer"} or {"onderbreking", "t_stuk", "onderdeel"} <= ops
+    assert all(c["reden"] and c["zeker"] and c["plek"] for c in p.changes)
+    # over: begin, einde, uiteinde T-stuk en de twee einden van de CIP-leiding
+    assert len(p.einden("9001")) == 5
+    r = werklijst.route(p, "PV900101", next(i["id"] for i in p.items.values() if i["type"] == "afvoer"))
+    assert [s["naam"] for s in r] == ["PV900101", "Afvoer"]
+
+
+def test_elke_reparatie_los_terug(p):
+    voor = stand(p)
+    for c in [c for c in p.changes if c["wie"] == "auto"][::-1]:
+        bewerken.terugdraaien(p, c["id"])
+        heel(p)
+    assert len(p.einden()) > 5
+    while p.acties:
+        bewerken.ongedaan(p)
+        heel(p)
+    assert stand(p) == voor
+
+
+def test_bewerkingen_en_ongedaan(p):
+    begin = stand(p)
+    e = sorted(i["id"] for i in p.einden("9001"))
+    k = p.item("PV900101")["id"]
+    W = "jij"
+    D = lambda op, **q: bewerken.voer_uit(p, op, q, W)
+    D("nieuw_onderdeel", sheet="9001", type="pomp", x=65, y=0, tag="PU900101"); heel(p)
+    assert len([q for q in p.poortlijst(p.item("PU900101")["id"]) if not q["vrij"]]) == 2
+    D("verwijder_onderdeel", item="PU900101", doorverbinden=True); heel(p)
+    D("verbind", van={"item": e[0]}, naar={"item": e[1]}); heel(p)
+    D("einde", eind=e[2], soort="aftap"); heel(p)
+    D("heropen_einde", eind=e[2]); heel(p)
+    c = next(c for c in p.conns.values() if c["a"] == k or c["b"] == k)
+    m = c["geom"][0], c["geom"][-1]
+    D("knip", leiding=c["id"], x=(m[0][0] + m[1][0]) / 2, y=(m[0][1] + m[1][1]) / 2); heel(p)
+    D("poort_toevoegen", item=k, naam="X", x=50, y=2.5); heel(p)
+    D("poort_hernoemen", item=k, oud="X", nieuw="Y"); heel(p)
+    D("standen", item=k, standen={"open": [["Y", "L"]]}); heel(p)
+    D("verbind", van={"item": k, "poort": "Y"}, naar={"item": e[3]}); heel(p)
+    with pytest.raises(Fout):
+        D("poort_verwijderen", item=k, naam="Y")
+    D("wijzig", item=k, type="mixproof"); heel(p)
+    assert {"B-L", "B-R", "O-L", "O-R"} <= {q["naam"] for q in p.poortlijst(k)}
+    D("wijzig", item=k, tag="PV900199")
+    with pytest.raises(Fout):
+        D("wijzig", item=k, type="onzin")
+    c = next(c for c in p.conns.values() if c["medium"] == "cip")
+    D("leiding", leiding=c["id"], medium="water", richting=1, dn="DN50")
+    c = next(c for c in p.conns.values() if c["a"] == k or c["b"] == k)
+    D("aansluiting_verplaatsen", leiding=c["id"], kant="a" if c["a"] == k else "b", naar={"item": e[4]} if e[4] in p.items else {"item": k, "poort": "O-R"}); heel(p)
+    D("verwijder_onderdeel", item=k); heel(p)
+    eind, n = stand(p), len(p.acties)
+    for _ in range(n):
+        bewerken.ongedaan(p); heel(p)
+    assert stand(p) == begin
+    for _ in range(n):
+        bewerken.opnieuw(p); heel(p)
+    assert stand(p) == eind
+
+
+def test_opslaan_is_definitief(p, tmp_path):
+    k = p.item("PV900101")["id"]
+    bewerken.voer_uit(p, "wijzig", {"item": k, "tag": "PV900111"}, "jij")
+    voor = stand(p)
+    with pytest.raises(Fout):
+        Project(tmp_path / "t.dexpiproj")  # twee keer tegelijk mag niet
+    for x in ("", "-wal"):  # stand op schijf op dit moment, alsof de stroom uitvalt
+        shutil.copy(tmp_path / f"t.dexpiproj{x}", tmp_path / f"u.dexpiproj{x}")
+    q = Project(tmp_path / "u.dexpiproj")
+    assert stand(q) == voor and q.acties
+    bewerken.ongedaan(q)
+    assert q.items[k]["tag"] == "PV900101"
+    q.sluit()
+
+
+def test_nieuwe_revisie_houdt_eigen_werk(p, tmp_path):
+    fout = next(c for c in p.changes if c["op"] == "t_stuk")
+    bewerken.terugdraaien(p, fout["id"])
+    k = p.item("PV900101")["id"]
+    bewerken.voer_uit(p, "wijzig", {"item": k, "tag": "PV900111"}, "jij")
+    bewerken.voer_uit(p, "einde", {"eind": p.einden("9001")[0]["id"], "soort": "aftap"}, "AI", "test reden")
+    dxf(tmp_path / "9001_Proef_Rev2.dxf", extra=True)
+    r = inlezen.laad(p, [tmp_path / "9001_Proef_Rev1.dxf", tmp_path / "9001_Proef_Rev2.dxf"])
+    assert len(r["overgeslagen"]) == 1 and p.sheets["9001"]["rev"] == 2 and not r["niet_overgenomen"]
+    heel(p)
+    assert p.items[k]["tag"] == "PV900111"
+    assert next(c for c in p.changes if c["op"] == "t_stuk" and c["titel"] == fout["titel"])["status"] == "terug"
+    assert sum(1 for c in p.changes if c["wie"] == "AI") == 1
+    assert inlezen.laad(p, [tmp_path / "9001_Proef_Rev1.dxf"])["tekeningen"] == []
+
+
+def test_kapot_bestand_houdt_rest_niet_tegen(p, tmp_path):
+    (tmp_path / "9003_Kapot_Rev1.dxf").write_text("dit is geen dxf")
+    dxf(tmp_path / "9002_Goed_Rev1.dxf")
+    r = inlezen.laad(p, [tmp_path / "9003_Kapot_Rev1.dxf", tmp_path / "9002_Goed_Rev1.dxf"])
+    assert r["tekeningen"] == ["9002"] and len(r["mislukt"]) == 1
+
+
+def test_export_geldig(p, tmp_path):
+    r = exporteren.alles(p, tmp_path / "uit")
+    assert r["goed"], r["fouten"]
+    assert "fabriek.dexpi.xml" in r["bestanden"]
+
+
+def test_ai_leest_en_schrijft(p, tmp_path):
+    app = App(tmp_path)
+    app.p = p
+    m = maak_mcp(app, "Qwen")
+
+    async def loop():
+        from mcp import Client
+        async with Client(m) as c:
+            async def roep(n, **a):
+                r = await c.call_tool(n, a)
+                return r.content[0] if r.content[0].type == "image" else json.loads(r.content[0].text)
+            namen = {t.name for t in (await c.list_tools()).tools}
+            assert {"overzicht", "open_einden", "verbind", "draai_terug"} <= namen
+            assert (await roep("overzicht"))["tekeningen"][0]["open_einden"] == 5
+            e = (await roep("open_einden", tekening="9001"))["einden"]
+            assert "fout" in await roep("verbind", van={"item": e[0]["einde"]}, naar={"item": e[1]["einde"]}, reden="")
+            g = await roep("verbind", van={"item": e[0]["einde"]}, naar={"item": e[1]["einde"]}, reden="proef: horen bij elkaar")
+            assert g["open_einden_op_tekening"] == 3
+            w = p.op_change[g["wijziging"]]
+            assert w["wie"] == "AI: Qwen" and w["status"] == "nieuw"
+            assert "gedaan" in await roep("draai_terug", wijziging=g["wijziging"], reden="toch niet goed")
+            bewerken.voer_uit(p, "wijzig", {"item": "PV900101", "opm": "x"}, "jij")
+            assert "fout" in await roep("draai_terug", wijziging=p.changes[-1]["id"], reden="mag niet")
+            assert (await roep("plaatje_van", tekening="9001")).type == "image"
+            p.zet_meta("ai_schrijven", "0")
+            assert "alleen lezen" in (await roep("sluit_einde", einde=e[0]["einde"], soort="aftap", reden="proef proef"))["fout"]
+    asyncio.run(loop())
+
+
+def test_alleen_lokaal(tmp_path):
+    from starlette.testclient import TestClient
+    app = App(tmp_path)
+    c = TestClient(maak(app, None, "geheim"), base_url="http://127.0.0.1")
+    assert c.get("/api/status").status_code == 200
+    assert c.get("/api/status", headers={"host": "boos.example"}).status_code == 403
+    assert c.get("/api/status", headers={"origin": "http://boos.example"}).status_code == 403
+    assert c.post("/api/project", json={"naam": "../x", "nieuw": True}).status_code == 400
+    ver = TestClient(maak(app, None, "geheim"), base_url="http://127.0.0.1", client=("10.0.0.5", 1))
+    assert ver.get("/api/status", headers={"authorization": "Bearer geheim"}).status_code == 403
+    assert ver.get("/mcp", headers={"authorization": "Bearer geheim"}).status_code == 404  # mag erlangs; hier draait geen MCP
+    assert ver.get("/mcp").status_code == 403
+
+
+def test_blok_met_tanknaam_is_tank():
+    from dexpi_engineering.soorten import herken
+    assert herken("TA900100", {}) == herken("Voorbeeldtank 100L", {}) == "tank"
+    assert herken("Tankwagen", {}) != "tank"
