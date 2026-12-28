@@ -145,3 +145,31 @@ class LocalEditorTests(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join(timeout=10)
+
+class FurtherCorrectionTests(unittest.TestCase):
+    def test_from_side_extension_with_waypoints(self):
+        c=fixture()
+        p=proposal(c,{"kind":"port","item":"TA100500","port":"P"},source="B|from")
+        p["actions"][0]["waypoints"]=[[12,6],[10,6]]
+        r,_=apply(c,p)
+        self.assertEqual(r["model"]["conns"][1]["geom"],[[10,10],[10,6],[12,6],[12,0],[20,0]])
+    def test_duplicate_action_and_conflicting_pipe(self):
+        c=fixture()
+        p=proposal(c,{"kind":"pipe","id":"C","segment":0,"t":.5})
+        p["actions"].append({"id":"b","kind":"connect","source":"B|from","target":{"kind":"pipe","id":"C","segment":0,"t":.8},"note":"Fictional second branch","waypoints":[]})
+        with self.assertRaises(ValueError): apply(c,p)
+    def test_audit_and_pending_context_preserved_in_next_revision(self):
+        c=fixture()
+        r,_=apply(c,proposal(c,{"kind":"port","item":"TA100500","port":"P"}))
+        s,_=apply(r,proposal(r,source="B|from",kind="intentional"))
+        self.assertTrue(s["review_provenance"]["supplied_context_requires_review"])
+        self.assertEqual(s["review_provenance"]["prior_revision"],r["review_provenance"])
+    def test_invalid_finite_coordinates(self):
+        c=fixture()
+        p=proposal(c,{"kind":"port","item":"TA100500","port":"P"})
+        p["actions"][0]["waypoints"]=[[float("nan"),0]]
+        with self.assertRaises(ValueError): apply(c,p)
+    def test_inconsistent_shell_refused_before_application(self):
+        c=fixture()
+        c["port_state_model"]["verbindingen"][0]["richting"]="different"
+        with self.assertRaises(ValueError): apply(c,proposal(c,kind="intentional"))

@@ -54,6 +54,8 @@ Outputs:
 
 ## 3. Review missing connections visually
 
+Try the [fictional connection-review demo](examples/connection-review/README.md) before using your own drawing.
+
 ```bash
 dexpi-engineering editor bridge-result/process-context.json --ledger bridge-result/translation-ledger.json --geometry geom.json --out connection-editor.html
 ```

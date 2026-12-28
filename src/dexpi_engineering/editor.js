@@ -51,7 +51,7 @@ function targetPoint(t){
   const p=byEdge.get(t.id).points,a=p[t.segment],b=p[t.segment+1];return a.map((v,i)=>v+(b[i]-v)*t.t);
 }
 function targetLabel(t){return t.kind==='port'?t.item+' / '+t.port:t.kind==='open'?t.id:'Branch on '+t.id}
-function candidate(t){return {id:'candidate',kind:'connect',source:active.id,target:t,waypoints:route,note:'Preview'}}
+function candidate(t){let id='preview';while(actions.some(a=>a.id===id))id+='-';return {id,kind:'connect',source:active.id,target:t,waypoints:route,note:'Preview'}}
 function allowed(t){try{check([...actions,candidate(t)]);return true}catch{return false}}
 function message(s){$('status').textContent=s}
 function pick(t){if(!active)return;try{check([...actions,candidate(t)]);target=t;render();message('Target selected. Enter the review reason and add the proposal.')}catch(e){message(e.message)}}
@@ -84,8 +84,8 @@ function render(){
   $('controls').hidden=!active;$('target-info').textContent=target?targetLabel(target):'Select a compatible port, open end or interior pipe point.';
   $('connect').disabled=!active||!target||!allowed(target);$('intentional').disabled=!active||done.has(active.id);
   $('candidates').replaceChildren();
-  if(active?.xy){const candidates=[...D.ports.map(p=>({kind:'port',item:p.item,port:p.port})),...D.opens.map(o=>({kind:'open',id:o.id}))].filter(allowed).sort((a,b)=>dist(active.xy,targetPoint(a))-dist(active.xy,targetPoint(b))).slice(0,8);
-  if(candidates.length)$('candidates').append(element('p','Nearest compatible targets (distance only, not verified):'));
+  if(active?.xy){const branchTargets=D.edges.filter(e=>e.medium===active.medium&&e.editable&&e.points.length>1).map(e=>{const n=nearest(e.points,active.xy);return n?{kind:'pipe',id:e.id,segment:n.segment,t:n.t}:null}).filter(Boolean);const candidates=[...D.ports.map(p=>({kind:'port',item:p.item,port:p.port})),...D.opens.map(o=>({kind:'open',id:o.id})),...branchTargets].filter(allowed).sort((a,b)=>dist(active.xy,targetPoint(a))-dist(active.xy,targetPoint(b))).slice(0,8);
+  if(candidates.length)$('candidates').append(element('p','Nearest compatible targets (distance only, not verified):'));else $('candidates').append(element('p','No compatible nearby targets are available. Inspect the drawing or record the end as intentional.'));
   for(const t of candidates){const b=element('button',targetLabel(t)+' · '+dist(active.xy,targetPoint(t)).toFixed(1));b.className='candidate'+(JSON.stringify(t)===JSON.stringify(target)?' selected':'');b.onclick=()=>pick(t);$('candidates').append(b)}}
   $('history').replaceChildren();for(const a of actions){const d=element('div',a.source+' → '+(a.kind==='intentional'?'Intentionally open':targetLabel(a.target)));d.className='finding';$('history').append(d)}
   if(!D.session) $('validation').textContent=actions.length?'Local proposal checks passed for '+actions.length+' action(s). Strict DEXPI validation is still required.':'No proposals yet. Export and run the Python validator for strict DEXPI verification.';

@@ -1,0 +1,111 @@
+{
+  "tekening": "TEST",
+  "items": {
+    "TA100100": {
+      "poorten": [
+        {
+          "naam": "P",
+          "medium": "product",
+          "xy": [
+            0,
+            0
+          ]
+        }
+      ],
+      "standen": {}
+    },
+    "TA100200": {
+      "poorten": [
+        {
+          "naam": "P",
+          "medium": "product",
+          "xy": [
+            20,
+            0
+          ]
+        }
+      ],
+      "standen": {}
+    },
+    "TA100300": {
+      "poorten": [
+        {
+          "naam": "P",
+          "medium": "product",
+          "xy": [
+            0,
+            20
+          ]
+        }
+      ],
+      "standen": {}
+    },
+    "TA100400": {
+      "poorten": [
+        {
+          "naam": "P",
+          "medium": "product",
+          "xy": [
+            20,
+            20
+          ]
+        }
+      ],
+      "standen": {}
+    },
+    "TA100500": {
+      "poorten": [
+        {
+          "naam": "P",
+          "medium": "product",
+          "xy": [
+            10,
+            10
+          ]
+        }
+      ],
+      "standen": {}
+    }
+  },
+  "verbindingen": [
+    {
+      "id": "A",
+      "van": {
+        "item": "TA100100",
+        "port": "P"
+      },
+      "naar": {
+        "item": "OPEN:TEST:X",
+        "port": null
+      },
+      "medium": "product",
+      "richting": "afgeleid"
+    },
+    {
+      "id": "B",
+      "van": {
+        "item": "OPEN:TEST:Y",
+        "port": null
+      },
+      "naar": {
+        "item": "TA100200",
+        "port": "P"
+      },
+      "medium": "product",
+      "richting": "afgeleid"
+    },
+    {
+      "id": "C",
+      "van": {
+        "item": "TA100300",
+        "port": "P"
+      },
+      "naar": {
+        "item": "TA100400",
+        "port": "P"
+      },
+      "medium": "product",
+      "richting": "afgeleid"
+    }
+  ]
+}
