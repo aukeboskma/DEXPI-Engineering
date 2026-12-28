@@ -276,6 +276,48 @@ The **System logs** tab offers technical/audit stream selection, level filtering
 
 Technical streams rotate at 2 MiB with five backups **per process session**, so concurrently running local editor/MCP processes use separate streams. Older sessions are not automatically deleted; manage their retention on the engineering workstation. The central viewer reads recent tails of up to 100 technical files and limits the returned event count. Audit JSONL is separate, appended on successful file creation/review actions, never rotated or purged by the application, and contains revision digests where available. It is not a tamper-proof compliance archive. Audit-write failure is reported; an output may already have been written, so inspect it before retrying. Do not copy any real logs to Git.
 
+## Windows portable build
+
+The **Windows portable build** GitHub Actions workflow produces an unsigned
+Windows x64 development artifact. Download the artifact from a successful run,
+extract the inner ZIP and keep the complete `DEXPI-Engineering` directory together.
+Double-click `DEXPI-Engineering.exe`; select a project JSON and optional activation
+matrix, or choose the bundled fictional demo. Click **Start workspace** to open
+the local page in the default browser. Keep the launcher open during review.
+The output folder is explicitly selected; each session writes new reviewed
+drafts to a unique review directory, never over the original.
+
+All existing commands remain available from PowerShell:
+
+```powershell
+.\DEXPI-Engineering.exe --help
+.\DEXPI-Engineering.exe project-validate .\demo\project.json
+.\DEXPI-Engineering.exe mcp .\demo\project.json --matrix .\demo\matrix.json
+```
+
+The desktop launcher can create a project from reviewed process-context JSON
+files. Raw DXF conversion, DEXPI export and MCP remain CLI operations.
+The portable package includes Python and dependencies; no separate Python setup
+is required. It is not a single-file bundle: keeping the executable and
+`_internal` together avoids extracting the runtime on every start. No
+administrator privileges should be necessary. The local server binds only to
+loopback and selects a free port, without a remote listener.
+
+Build locally on a Windows x64 machine with Python 3.12:
+
+```powershell
+python -m pip install ".[dexpi,mcp,portable]"
+python packaging/build_portable.py
+python packaging/smoke_portable.py
+```
+
+The CI build uploads a ZIP and SHA-256 checksum only after frozen CLI, editor,
+Excel, DEXPI and MCP smoke tests pass. See `README.txt` inside the ZIP.
+The build is unsigned; verify the checksum and follow organizational application
+approval procedures. No automatic update service, installer, signing or public
+release is configured. Review project and bundled dependency licenses before
+public redistribution. The artifact is retained for 30 days.
+
 ## Development
 
 ```bash

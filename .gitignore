@@ -38,3 +38,5 @@ node_modules/
 /process-validation-demo/
 /process-validation-review/
 *.xlsx
+/dist/
+/build/

@@ -1,0 +1,72 @@
+"""Exercise the actual frozen program, including browser assets, XLSX, DEXPI and MCP."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = ROOT / "dist" / "DEXPI-Engineering"
+EXE = PACKAGE / ("DEXPI-Engineering.exe" if os.name == "nt" else "DEXPI-Engineering")
+
+
+async def mcp_smoke(project, matrix, logs):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    params = StdioServerParameters(command=str(EXE), args=["--log-dir", str(logs), "mcp", str(project), "--matrix", str(matrix)])
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = (await session.list_tools()).tools
+            assert len(tools) == 11, tools
+            result = await session.call_tool("get_project", {})
+            assert not result.isError, result
+
+
+def main():
+    assert EXE.is_file(), EXE
+    p, m = PACKAGE / "demo" / "project.json", PACKAGE / "demo" / "matrix.json"
+    assert p.is_file() and m.is_file()
+
+    with tempfile.TemporaryDirectory(prefix="dexpi-frozen-smoke-") as work:
+        work = Path(work)
+        logs = work / "logs"
+
+        def run(*args, expected=0, json_result=False):
+            result = subprocess.run([str(EXE), "--log-dir", str(logs), *map(str, args)],
+                                    text=True, encoding="utf-8", capture_output=True,
+                                    cwd=work, env={**os.environ, "PYTHONUTF8": "1"}, timeout=120)
+            if result.returncode != expected:
+                raise RuntimeError(f"{args[0]} exited {result.returncode}: {result.stderr}\n{result.stdout}")
+            return json.loads(result.stdout) if json_result else result.stdout
+
+        assert "project-route" in run("--help")
+        report = run("matrix-check-routes", p, m, json_result=True)
+        assert report["counts"] == {"pass": 4}, report
+        html = work / "review.html"
+        run("project-editor", p, "--matrix", m, "--out", html)
+        assert "DEXPI Engineering" in html.read_text(encoding="utf-8")
+        xlsx, imported = work / "matrix.xlsx", work / "imported.json"
+        run("matrix-export-xlsx", p, "--matrix", m, "--out", xlsx)
+        run("matrix-import-xlsx", p, xlsx, "--out", imported)
+        assert run("matrix-check-routes", p, imported, json_result=True)["counts"] == {"pass": 4}
+        multi = work / "multi"
+        subprocess.run([sys.executable, str(ROOT / "examples" / "multi-drawing" / "generate.py"), str(multi)],
+                       cwd=work, check=True)
+        project, matrix = multi / "project.json", multi / "matrix.json"
+        # This fictional reviewed, cross-sheet demo has no blocking findings.
+        export = work / "export"
+        run("project-export", project, "--out", export)
+        assert (export / "draft-project.xml").is_file()
+        ledger = json.loads((export / "translation-ledger.json").read_text(encoding="utf-8"))
+        assert ledger["roundtrip"]["offpage_references_checked"] == 2, ledger["roundtrip"]
+        asyncio.run(asyncio.wait_for(mcp_smoke(project, matrix, logs), timeout=120))
+        # Confirm embedded launcher and authenticated local web server are available
+        # through source integration tests; the frozen offline HTML proves web data bundling.
+        print("PASS: frozen CLI, ring coverage, HTML assets, XLSX round-trip, DEXPI round-trip and MCP stdio")
+
+
+if __name__ == "__main__":
+    main()
