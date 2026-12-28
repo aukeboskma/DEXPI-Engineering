@@ -45,6 +45,10 @@ class Drawing(svg.SVGBackend):
 
 def cad_view(path):
     doc = ezdxf.readfile(path)
+    hidden = {layer.dxf.name.casefold() for layer in doc.layers if not layer.is_on()}
+    for layer in doc.layers:
+        layer.on()
+        layer.thaw()
     backend = Drawing()
     config = Configuration(background_policy=BackgroundPolicy.WHITE)
     Frontend(RenderContext(doc), backend, config=config).draw_layout(doc.modelspace())
@@ -54,5 +58,8 @@ def cad_view(path):
     root = backend.get_xml_root_element(layout.Page(0, 0))
     if not root.get("viewBox"):
         return None
-    return dict(svg=svg.ET.tostring(root, encoding="unicode"), labels=backend.labels,
+    handles = {path.get("data-handle") for path in root.iter("path")}
+    labels = {key: value for key, value in backend.labels.items() if key in handles}
+    hidden_handles = [e.dxf.handle for e in doc.modelspace() if e.dxf.layer.casefold() in hidden]
+    return dict(hidden=hidden_handles, svg=svg.ET.tostring(root, encoding="unicode"), labels=labels,
                 bounds=[box.extmin.x, -box.extmax.y, box.size.x, box.size.y])

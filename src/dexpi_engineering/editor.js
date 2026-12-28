@@ -66,6 +66,10 @@ if (cad) {
   $("inspect").hidden = false;
   const [x,y,width,height] = D.cad.bounds;
   for (const [key,value] of Object.entries({x,y,width,height})) cad.setAttribute(key,value);
+  const hidden = new Set(D.cad.hidden || []);
+  for (const path of cad.querySelectorAll("path")) {
+    if (hidden.has(path.dataset.handle)) path.style.display = "none";
+  }
   cad.onclick = event => {
     const handle = event.target.dataset.handle;
     const label = D.cad.labels[handle];
@@ -74,7 +78,7 @@ if (cad) {
     $("entity").textContent = label.join(" · ") + " · #" + handle;
     for (const path of cad.querySelectorAll("path")) {
       path.style.filter = path.dataset.handle === handle ? "drop-shadow(0 0 2px orange)" : "";
-      path.style.stroke = path.dataset.handle === handle ? "#ec7400" : "";
+      path.style.opacity = path.dataset.handle === handle ? ".65" : "";
     }
   };
   $("select-cad").onchange = () => { if ($("select-cad").checked) $("cad").checked=true; render() };

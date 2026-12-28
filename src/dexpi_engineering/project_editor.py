@@ -33,7 +33,7 @@ def projection(project, matrix=None):
                           "bb":obj.get("bb"),"ports":[{"port":p["naam"],"medium":p["medium"],"xy":p.get("xy")} for p in spec["poorten"]],
                           "states":list(spec.get("standen") or {})})
         imported=c.get("supplied_context",{}).get("dxf_import",{})
-        sheets.append({"id":s,"items":items,"import_findings":imported.get("findings",[]),"edges":[{"id":e["id"],"medium":e["svc"],"points":e.get("geom",[]),
+        sheets.append({"id":s,"cad":imported.get("cad"),"items":items,"import_findings":imported.get("findings",[]),"edges":[{"id":e["id"],"medium":e["svc"],"points":e.get("geom",[]),
                        "from":e["from"],"to":e["to"]} for e in index[s]["edges"].values()]})
     return {"report":report,"sheets":sheets,"links":project["links"],"candidates":candidates(project),
             "matrix":matrix,"patch_format":PATCH_FORMAT}
@@ -99,7 +99,7 @@ def make_server(project,matrix,out,port=8766):
                 imported=c.get("supplied_context",{}).get("dxf_import",{})
                 ledger={"findings":imported.get("findings",[]),"summary":{"mapped_partial":sum(
                     any(e[k]["item"].startswith("OPEN:") for k in ("from","to")) for e in c["model"]["conns"])}}
-                self.reply(200,render_editor(c,ledger).encode("utf-8"),"text/html; charset=utf-8");return
+                self.reply(200,render_editor(c,ledger,cad=imported.get("cad")).encode("utf-8"),"text/html; charset=utf-8");return
             if self.path!="/":
                 self.reply(404,{"error":"Not found"});return
             self.reply(200,page,"text/html; charset=utf-8")

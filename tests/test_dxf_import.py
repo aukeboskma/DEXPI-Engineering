@@ -52,6 +52,8 @@ class FolderImportTests(unittest.TestCase):
             self.assertEqual(len(events),86)
             p=project.read(root/"out"/"project.json")
             self.assertEqual(len(p["sheets"]),42)
+            from dexpi_engineering.project_editor import projection as project_view
+            self.assertTrue(project_view(p)["sheets"][0]["cad"]["labels"])
             self.assertEqual(p["links"],[])
             matches=project.candidates(p)
             self.assertEqual(len(matches),41)
