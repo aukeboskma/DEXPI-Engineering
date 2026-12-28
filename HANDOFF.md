@@ -2,8 +2,8 @@
 
 ## Current checkpoint
 
-PRs #13 through #16 are merged. The last confirmed main commit was 81cea1c.
-Check the merge status of branch codex/select-attributes before starting.
+PRs #13 through #17 are merged. Release preparation started at b6404ad.
+Check GitHub Releases and Windows portable build status for v0.9.0-beta.1.
 Fetch origin/main and use a fresh branch for each small PR. Read AGENTS.md first.
 Keep the UI, code and documentation in English. Never commit plant drawings,
 derived previews, site rules, logs, or real identifiers. Use fictional tests.
@@ -21,12 +21,14 @@ derived previews, site rules, logs, or real identifiers. Use fictional tests.
   disabled design on attributes, then direct clicks on the block and attribute.
   Regression suite on Python 3.12 with dexpi installed ran 119 tests, one skipped.
   Run `py -3.12 -m unittest discover -s tests -v`.
-- Earlier local checks covered block and text selection on both private reference
-  drawings. Attribute selection on those files and full visual parity remain unverified.
+- Fresh previews of both private reference drawings passed an Edge spot check.
+  On each sheet, a search result focused an attribute. After selecting its parent,
+  a direct click on the lettering selected the attribute and disabled Design.
+  This sampled one visible attribute per sheet. Full visual parity remains unverified.
 
 ## Next small changes
 
-1. Recheck both private drawings locally with regenerated previews. Test exported
+1. Test exported
    compound valve rules through reimport, including rotated ports and state groups.
 2. Review graphical connection correction in the sheet editor. Test open ends,
    waypoints and port or pipe targets, including rejection of stale revisions.
