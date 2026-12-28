@@ -15,7 +15,7 @@ derived previews, site rules, logs, or real identifiers. Use fictional tests.
 
 Choose Tank for large block references. Set each port medium from the configured
 pipe layers or leave it inferred. Separate media may meet at different valve ports.
-Loose outlines are not automatically classified as equipment. Check routes
+Loose outlines require a separate reviewed rule. Check routes
 separately before assuming that fluid can pass through a valve.
 
 ## Interactive medium transitions
@@ -24,6 +24,26 @@ Route tracing defaults to one medium. Select a different End medium to trace
 through declared internal connections in a selected state. Saved route checks
 and replay remain single-medium. The mixed-media regression checks both open
 and closed valve positions. No direct joining of different pipe media is allowed.
+
+## Loose tank candidates after beta.2
+
+In a fresh preview, search for TANK CANDIDATE. Verify the highlighted geometry,
+open Symbol Designer, place ports and export rules. Reimport to create draft
+tank objects. Matching uses the layer, width, height and base profile. Inspect
+all matches for false positives. A rule applies to every matching outline.
+Original source handles are retained. The lower left corner is the local origin.
+
+The detector accepts upright, coplanar LINE entities on one layer with a level
+rim, two equal walls and a closed base or two inward feet. Height must exceed
+width and be at most five times the width. Coordinates are rounded to 0.001
+drawing units. Curved, rotated and fragmented walls are outside this first pass.
+
+Edge checks on the two original private drawings found one unverified outline
+and none respectively. In disposable copies, exploding known tank inserts let
+us verify all eight target shapes through port placement, rule export and
+reimport. Trial ports are not approved nozzle locations. A synthetic regression
+also checks the pipe endpoint, bounds, translation and ignored layers.
+Local checks passed 15 Node and 124 Python tests, with one Python skip.
 
 ## Verified
 

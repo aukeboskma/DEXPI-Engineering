@@ -158,17 +158,21 @@ $('design').onclick=()=>{
   if(existing&&!['OperatedValve','ButterflyValve','Tank'].includes(existing.class)){
     $('cad-info').textContent='This block already has an unsupported symbol rule.';anchor=null;return;
   }
-  rule=structuredClone(existing||{class:'OperatedValve',ports:{}});
+  const outline=drawing.labels[anchor][0]==='TANK CANDIDATE';
+  $('valve-kind').disabled=outline;
+  rule=structuredClone(existing||{class:outline?'Tank':'OperatedValve',ports:{}});
   rule.parts??=[];rule.states??={};
   $('symbol-name').textContent=name;
   $('valve-kind').value=rule.class;
   $('symbol').hidden=false;$('design').hidden=true;
-  $('symbol-status').textContent='Place ports and select their media. For valves, define each state.';
+  $('symbol-status').textContent=outline
+    ? 'Verify this outline. The rule applies to matching outlines on this layer.'
+    : 'Place ports and select their media. For valves, define each state.';
   showSymbol();
 };
 $('finish-design').onclick=finishDesign;
 $('add-part').onclick=()=>{
-  if(!drawing.frames[selectedHandle]||selectedHandle===anchor)return;
+  if(!drawing.frames[selectedHandle]||selectedHandle===anchor||drawing.labels[selectedHandle][0]!=='INSERT')return;
   const offset=localPoint(...drawing.frames[selectedHandle]);
   const block=drawing.labels[selectedHandle][1];
   if(!rule.parts.some(part=>part.block===block&&part.offset.every((v,i)=>v===offset[i])))rule.parts.push({block,offset});
@@ -211,7 +215,7 @@ function zoomCad(factor,point){
 function selectCad(handle,focus){
   selectedHandle=handle;
   $('design').disabled=!drawing.frames?.[handle];
-  $('add-part').disabled=$('design').disabled||handle===anchor;
+  $('add-part').disabled=$('design').disabled||handle===anchor||drawing.labels[handle][0]!=='INSERT';
 
   $('cad-info').textContent=drawing.labels[handle].join(' · ')+' · #'+handle;
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;

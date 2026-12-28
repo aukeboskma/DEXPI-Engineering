@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 import ezdxf
+from .tank_outlines import outlines
 
 CLASSES = {
     "Tank": "equipment", "CentrifugalPump": "equipment",
@@ -183,16 +184,31 @@ def extract(path, rules_path):
     entities = list(doc.modelspace())
     groups = match_parts(entities, blocks, ignored, tol, issue)
     consumed = {member for group in groups.values() for member in group[1:]}
+    for name,members,bounds in outlines(entities,ignored):
+        rule = blocks.get(name.casefold())
+        if not rule or rule["class"] != "Tank" or not rule.get("ports"):
+            continue
+        anchor = members[0]
+        x,y = bounds[:2]
+        ports = [{"id":f"o:{anchor}:{key}","name":key,
+                  "point":point((x+u,y+v,0)), "medium":rule.get("port_media",{}).get(key)}
+                 for key,(u,v) in sorted(rule["ports"].items())]
+        result["objects"].append(dict(id=f"o:{anchor}", handle=anchor, block=name,
+            layer=doc.entitydb[anchor].dxf.layer, tag=None, tag_candidates=[], dexpi_class="Tank",
+            category="equipment", position=[x,y], ports=ports, rotation=0, opc=None,
+            states={}, source_handles=members, bounds=bounds))
+        consumed.update(members)
+        issue("review_tank_outline",members,"Confirm equipment identity and port locations")
     for e in entities:
         handle = e.dxf.handle
+        if handle in consumed:
+            continue
         kind = e.dxftype()
         layer = e.dxf.layer
         if layer.casefold() in ignored:
             excluded[f"{layer}/{kind}"] += 1
             continue
         if kind == "INSERT":
-            if handle in consumed:
-                continue
             rule = blocks.get(e.dxf.name.casefold())
             if rule and rule.get("parts") and handle not in groups:
                 continue

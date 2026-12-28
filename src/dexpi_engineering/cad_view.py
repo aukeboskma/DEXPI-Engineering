@@ -1,5 +1,6 @@
 """Local modelspace rendering with selectable source entities."""
 import ezdxf
+from .tank_outlines import outlines
 from ezdxf.addons.drawing import Frontend, RenderContext, layout, svg
 from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy
 
@@ -87,5 +88,17 @@ def cad_view(path, ignore_layers=()):
         x = matrix.transform_direction((1, 0, 0))
         y = matrix.transform_direction((0, 1, 0))
         frames[insert.dxf.handle] = [origin.x, origin.y, x.x, x.y, y.x, y.y]
+    owners = {}
+    for name, members, bounds in outlines(doc.modelspace(), ignored):
+        if not handles.issuperset(members):
+            continue
+        anchor = members[0]
+        labels[anchor] = ["TANK CANDIDATE", name]
+        frames[anchor] = [*bounds[:2], 1, 0, 0, 1]
+        owners.update(dict.fromkeys(members, anchor))
+    for node in root.iter("path"):
+        handle = node.get("data-handle")
+        if handle in owners:
+            node.set("data-handle", owners[handle])
     return dict(frames=frames, hidden=hidden_handles, svg=svg.ET.tostring(root, encoding="unicode"), labels=labels,
                 bounds=[box.extmin.x, -box.extmax.y, box.size.x, box.size.y])
