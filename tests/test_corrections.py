@@ -49,6 +49,24 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(end["intentional"], "Spare")
         self.assertNotEqual(end["edge"], "A")
 
+    def test_both_ends_of_reversed_middle_segment_keep_extensions(self):
+        c = self.c
+        middle = c["model"]["conns"][2]
+        middle.update(geom=[[11,0],[9,0]], **{"from":{"item":"OPEN:TEST:M","port":None},
+                                              "to":{"item":"OPEN:TEST:N","port":None}})
+        c["model"]["unresolved"].extend([["M",[9,0]],["N",[11,0]]])
+        c["port_state_model"]["verbindingen"][2].update(van=middle["from"],naar=middle["to"])
+        p = proposal(c,{"kind":"open","id":"A|to"},source="C|from")
+        p["actions"].append({"id":"b","kind":"connect","source":"C|to",
+                             "target":{"kind":"open","id":"B|from"}})
+        for _ in range(2):
+            revised,_ = apply(c,p)
+            self.assertEqual(revised["model"]["conns"][2]["geom"],[[8,0],[9,0],[11,0],[12,0]])
+            self.assertFalse(projection(revised)["opens"])
+            p["actions"].reverse()
+        with self.assertRaises(ValueError):
+            apply(c,proposal(c,{"kind":"open","id":"C|to"},source="C|from"))
+
     def test_reverse_orientation(self):
         r=projection(self.c)
         self.assertEqual(r["edges"][0]["points"],[[0,0],[8,0]])
