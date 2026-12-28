@@ -25,16 +25,16 @@
 <button id="design" disabled>Symbol Designer</button>
 <section id="symbol" hidden>
 <p id="symbol-name"></p>
-<select id="valve-kind" aria-label="Valve type"><option>OperatedValve</option><option>ButterflyValve</option></select>
+<select id="valve-kind" aria-label="Symbol type"><option>OperatedValve</option><option>ButterflyValve</option><option>Tank</option></select>
 <button id="add-part">Add selected block</button>
 <div id="parts"></div>
 <label>Port name <input id="port-name" size="10"></label>
 <button id="place-port">Place port on drawing</button>
-<div id="ports"></div>
-<label>State <input id="state-name" size="10"></label>
+<p>Set the medium for each port or infer it from a matching pipe.</p><div id="ports"></div>
+<div id="state-controls"><label>State <input id="state-name" size="10"></label>
 <label>Connected groups <input id="groups" placeholder="A,B | C,D"></label>
 <button id="save-state">Set state</button>
-<div id="states"></div>
+<div id="states"></div></div>
 <button id="save-rule">Save symbol</button>
 <button id="export-rules">Export rules</button>
 <button id="finish-design">Finish</button>

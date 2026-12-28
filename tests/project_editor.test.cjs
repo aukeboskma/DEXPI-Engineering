@@ -122,7 +122,7 @@ test('designer reuses a valve rule when block name casing changes',()=>{
   const sheets=structuredClone(data.sheets);
   sheets[0].cad={labels:{AB:['INSERT','Valve']},frames:{AB:[0,0,1,0,0,1]},
     bounds:[0,0,10,10],svg:'<svg viewBox="0 0 10 10"/>'};
-  sheets[0].rules={blocks:{VALVE:{class:'OperatedValve',ports:{A:[1,0],B:[-1,0]},
+  sheets[0].rules={pipe_layers:{P:'product',W:'water'},blocks:{VALVE:{class:'OperatedValve',ports:{A:[1,0],B:[-1,0]},
     states:{open:[['A','B']]},parts:[{block:'Head',offset:[0,2]}]}}};
   const {q,d,close}=setup(false,sheets);
   try{
@@ -131,14 +131,16 @@ test('designer reuses a valve rule when block name casing changes',()=>{
     w.loadCad();
     w.selectCad('AB',false);
     q('#design').onclick();
-    assert.equal(q('#ports').children.length,2);
+    assert.equal(d.querySelectorAll('#ports button').length,2);
     assert.match(q('#parts').textContent,/Head/);
     assert.match(q('#states').textContent,/open/);
+    const media=q('#ports select');media.value='water';media.onchange();
     q('#state-name').value='closed';
     q('#save-state').onclick();
     q('#save-rule').onclick();
     const blocks=w.library().blocks;
     assert.deepEqual(Object.keys(blocks),['VALVE']);
+    assert.equal(blocks.VALVE.port_media.A,'water');
     assert.ok(Object.hasOwn(blocks.VALVE.states,'closed'));
   }finally{close()}
 });

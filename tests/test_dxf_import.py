@@ -34,6 +34,33 @@ def make_drawing(path, number, before=None, after=None):
 
 
 class FolderImportTests(unittest.TestCase):
+    def test_large_tank_and_valve_media(self):
+        from dexpi_engineering.extract import extract
+        from dexpi_engineering.dxf_import import to_context
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"drawing.dxf"
+            doc = ezdxf.new()
+            doc.blocks.new("VESSEL").add_circle((0,0),100)
+            doc.blocks.new("V").add_circle((0,0),1)
+            m = doc.modelspace()
+            m.add_blockref("VESSEL",(0,0))
+            m.add_blockref("V",(110,0))
+            m.add_line((100,0),(109,0),dxfattribs={"layer":"P"})
+            m.add_line((111,0),(120,0),dxfattribs={"layer":"W"})
+            doc.saveas(path)
+            blocks = {"VESSEL":{"class":"Tank","ports":{"out":[100,0]}},
+                      "V":{"class":"OperatedValve","ports":{"A":[-1,0],"B":[1,0]},
+                           "port_media":{"A":"product","B":"water"},"states":{"open":[["A","B"]]}}}
+            rules = Path(tmp)/"rules.json"
+            rules.write_text(json.dumps(dict(TEMPLATE,blocks=blocks,pipe_layers={"P":"product","W":"water"})))
+            draft = extract(path,rules)
+            ctx = to_context(draft,"Sheet")
+            tank,valve = draft["objects"]
+            self.assertEqual(ctx["model"]["items"][tank["id"]]["kind"],"tank")
+            self.assertEqual(len(draft["links"]),3)
+            ports = ctx["port_state_model"]["items"][valve["id"]]["poorten"]
+            self.assertEqual([p["medium"] for p in ports],["product","water"])
+
     def test_preview_before_recognition(self):
         from dexpi_engineering.import_wizard import preview_drawing
         with tempfile.TemporaryDirectory() as tmp:

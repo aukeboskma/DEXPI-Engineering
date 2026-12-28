@@ -86,7 +86,20 @@ function localPoint(x,y){
   if(!det)throw Error('Invalid block transform');
   return [(d*(x-ox)-c*(y-oy))/det,(a*(y-oy)-b*(x-ox))/det];
 }
+function symbolControls(){
+  const tank=$('valve-kind').value==='Tank';
+  $('add-part').hidden=tank;
+  $('state-controls').hidden=tank;
+}
+$('valve-kind').onchange=()=>{
+  if($('valve-kind').value==='Tank'&&(rule.parts.length||Object.keys(rule.states).length)){
+    $('valve-kind').value=rule.class;
+    $('symbol-status').textContent='Remove valve parts and states before switching to Tank.';
+  }
+  symbolControls();
+};
 function showSymbol(){
+  symbolControls();
   const [x,y,a,b,c,d]=drawing.frames[anchor];
   const overlay=V('g',{'pointer-events':'none'});
   canvas.querySelector('g')?.remove();
@@ -107,6 +120,20 @@ function showSymbol(){
       delete rule.port_media?.[name];
       rule.states={};
     });
+    const media=E('select');
+    media.setAttribute('aria-label','Medium for '+name);
+    option(media,'','Infer from pipe');
+    const current=rule.port_media?.[name];
+    for(const value of new Set([...Object.values(library().pipe_layers||{}),current])){
+      if(value)option(media,value,value);
+    }
+    media.value=current||'';
+    media.onchange=()=>{
+      rule.port_media??={};
+      if(media.value)Object.defineProperty(rule.port_media,name,{value:media.value,enumerable:true,configurable:true});
+      else delete rule.port_media[name];
+    };
+    $('ports').append(media);
     overlay.append(V('circle',{cx,cy,r:view[2]/100,fill:'#007b65'}));
     const label=V('text',{x:cx,y:cy,'font-size':view[2]/40,fill:'#005842'});
     label.textContent=name;overlay.append(label);
@@ -128,15 +155,15 @@ $('design').onclick=()=>{
   const name=drawing.labels[anchor][1];
   const blocks=library().blocks,key=ruleKey();
   const existing=Object.hasOwn(blocks,key)?blocks[key]:null;
-  if(existing&&!['OperatedValve','ButterflyValve'].includes(existing.class)){
-    $('cad-info').textContent='This block already has a non-valve rule.';anchor=null;return;
+  if(existing&&!['OperatedValve','ButterflyValve','Tank'].includes(existing.class)){
+    $('cad-info').textContent='This block already has an unsupported symbol rule.';anchor=null;return;
   }
   rule=structuredClone(existing||{class:'OperatedValve',ports:{}});
   rule.parts??=[];rule.states??={};
   $('symbol-name').textContent=name;
   $('valve-kind').value=rule.class;
   $('symbol').hidden=false;$('design').hidden=true;
-  $('symbol-status').textContent='Add blocks or place ports, then define each state.';
+  $('symbol-status').textContent='Place ports and select their media. For valves, define each state.';
   showSymbol();
 };
 $('finish-design').onclick=finishDesign;
