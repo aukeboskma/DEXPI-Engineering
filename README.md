@@ -1,4 +1,4 @@
-# DEXPI Engineering — 0.8.0-beta.1
+# DEXPI Engineering — 0.9.0-beta.1
 
 A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, review missing connections in a browser, connect drawings into a revisioned project, define activation matrices, trace expected routes, and expose read-only context through MCP.
 
