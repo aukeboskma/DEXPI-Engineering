@@ -1,0 +1,41 @@
+name: Windows portable build
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Windows x64 portable executable
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install ".[dexpi,mcp,portable]"
+      - run: python -m unittest discover -s tests -v
+      - run: python packaging/build_portable.py
+      - run: python packaging/smoke_portable.py
+      - name: Package portable ZIP and SHA-256
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release-artifacts | Out-Null
+          $version = python -c "import importlib.metadata as m; print(m.version('dexpi-engineering'))"
+          $archive = "DEXPI-Engineering-$version-windows-x64.zip"
+          Compress-Archive -Path "dist/DEXPI-Engineering" -DestinationPath "release-artifacts/$archive" -CompressionLevel Optimal
+          $hash = (Get-FileHash -Algorithm SHA256 "release-artifacts/$archive").Hash.ToLower()
+          "$hash  $archive" | Set-Content -Encoding ascii "release-artifacts/$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DEXPI-Engineering-Windows-x64
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 30

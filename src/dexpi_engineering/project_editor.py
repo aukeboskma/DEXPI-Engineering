@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import secrets
 import time
 from . import eventlog
+from .http_request import read_body, discard_body
 from .corrections import digest
 from .route_checks import run_checks
 
@@ -91,15 +92,16 @@ def make_server(project,matrix,out,port=8766):
             self.reply(200,page,"text/html; charset=utf-8")
         def do_POST(self):
             if not self.host() or not secrets.compare_digest(self.headers.get("X-Review-Token",""),token):
+                discard_body(self, 4*1024*1024)
                 eventlog.emit("local_request_refused","WARNING",status_code=403)
                 self.reply(403,{"error":"Invalid session"});return
             action={p:p[1:] for p in ("/validate-links","/apply-links","/validate-matrix","/save-matrix","/route","/route-checks","/logs","/workbook-import","/workbook-export","/isolation-checks","/feedback-compare","/replay")}.get(self.path,"unknown")
             started=time.perf_counter()
             try:
-                size=int(self.headers.get("Content-Length","0"))
-                if not 0<size<=4*1024*1024 or self.headers.get_content_type()!="application/json":
+                body=read_body(self, 4*1024*1024)
+                if self.headers.get_content_type()!="application/json":
                     raise ValueError("Invalid JSON request")
-                data=json.loads(self.rfile.read(size))
+                data=json.loads(body)
                 if self.path in ("/validate-links","/apply-links"):
                     if not data.get("actions"):
                         raise ValueError("At least one link action is required")

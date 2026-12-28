@@ -71,12 +71,17 @@ def main(argv=None):
     except Exception as exc:
         print(f"Error: could not initialize local logs: {exc}",file=sys.stderr)
         return 1
-    started=time.perf_counter()
-    eventlog.emit("command_started",action=args.action)
-    code=execute(args)
-    eventlog.emit("command_completed","ERROR" if code==1 else "WARNING" if code==2 else "INFO",
-                  action=args.action,exit_code=code,duration_ms=round((time.perf_counter()-started)*1000,3))
-    return code
+    try:
+        started=time.perf_counter()
+        eventlog.emit("command_started",action=args.action)
+        code=execute(args)
+        eventlog.emit("command_completed","ERROR" if code==1 else "WARNING" if code==2 else "INFO",
+                      action=args.action,exit_code=code,duration_ms=round((time.perf_counter()-started)*1000,3))
+        return code
+    finally:
+        # Windows cannot remove or rename files while a handler holds them.
+        # Release the session on normal exit, exceptions and interruption.
+        eventlog.close()
 
 
 def execute(args):

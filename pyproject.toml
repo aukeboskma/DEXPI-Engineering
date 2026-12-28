@@ -12,6 +12,7 @@ dependencies = ["ezdxf==1.4.5", "networkx>=3.2,<4", "openpyxl==3.1.5", "defusedx
 [project.optional-dependencies]
 dexpi = ["pydexpi==2.3.0"]
 mcp = ["mcp==1.30.0"]
+portable = ["pyinstaller==6.17.0"]
 
 [project.scripts]
 dexpi-engineering = "dexpi_engineering.cli:main"
