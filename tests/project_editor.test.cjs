@@ -11,8 +11,8 @@ const data={report:{project_id:'FICTIONAL',revision:1,sha256:'demo',sheets:2,ite
     edges:[{id:'A1',medium:'product',points:[[0,0],[20,0]]},{id:'A2',medium:'product',points:[[0,0],[10,10],[20,0]]},{id:'SIDE',medium:'product',points:[[0,0],[-10,0]]}]},{id:'B',items:[{id:'OPC',category:'connector',ports:[{port:'P',medium:'product',xy:[0,0]}],states:[]}],edges:[]}],
   candidates:[{out:a,in:b,code:'DEMO',medium:'product',ambiguous:false}],links:[],
   matrix:{format:'dexpi-activation-matrix',schema_version:1,project_sha256:'demo',sequences:[]},patch_format:'dexpi-project-link-review'};
-function setup(session=false){
-  const payload={...data,...(session?{session:{token:'test-token'}}:{})};
+function setup(session=false,sheets=data.sheets){
+  const payload={...data,sheets,...(session?{session:{token:'test-token'}}:{})};
   const page=fs.readFileSync(dir+'project_editor.html','utf8').replace('__DATA__',JSON.stringify(payload)).replace('__SCRIPT__',fs.readFileSync(dir+'project_editor.js','utf8'));
   const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,opt)=>{requests.push({path,body:JSON.parse(opt.body)});return {ok:true,json:async()=>({result:path==='/route'?{found:true,path:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],route_edges:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b},{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}],routes:[[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],[{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}]],route_count:2,route_list_complete:true,has_alternatives:true,reachable_outside_route:[{kind:'pipe',sheet:'A',id:'SIDE',from:a,to:b}],warnings:[]}:path==='/logs'?{records:[{timestamp:'2026-01-01T00:00:00Z',level:'ERROR',event:'fictional_error',action:'route'}]}:path==='/route-checks'?{cases:1,counts:{pass:1},results:[]}:path==='/isolation-checks'?{cases:1,counts:{fail:1},results:[]}:path==='/replay'?{samples:2,counts:{match:1,mismatch:1},frames:[{timestamp:'2026-01-01T00:00:00Z',selected_steps:[],route_status:'match',feedback:[],expected_route:{found:true,route_edges:[{kind:'pipe',sheet:'A',id:'A1'}],warnings:[]},feedback_route:{found:false,route_edges:[],warnings:[]}},{timestamp:'2026-01-01T00:00:01Z',selected_steps:[],route_status:'mismatch',feedback:[],expected_route:{found:true,route_edges:[{kind:'pipe',sheet:'A',id:'A2'}],warnings:[]},feedback_route:{found:false,route_edges:[],warnings:[]}}]}:{revision:2,links:1,sequences:1,steps:1}})}}}});
   const d=dom.window.document;return {q:s=>d.querySelector(s),d,requests,close:()=>dom.window.close()}
@@ -116,4 +116,29 @@ test('changing route selection invalidates old highlighted coverage',async()=>{
   assert.equal(d.querySelectorAll('#route-drawings .highlight').length,0);
   assert.match(q('#route-result').textContent,/Trace the current selection/);
  }finally{close()}
+});
+
+test('designer reuses a valve rule when block name casing changes',()=>{
+  const sheets=structuredClone(data.sheets);
+  sheets[0].cad={labels:{AB:['INSERT','Valve']},frames:{AB:[0,0,1,0,0,1]},
+    bounds:[0,0,10,10],svg:'<svg viewBox="0 0 10 10"/>'};
+  sheets[0].rules={blocks:{VALVE:{class:'OperatedValve',ports:{A:[1,0],B:[-1,0]},
+    states:{open:[['A','B']]},parts:[{block:'Head',offset:[0,2]}]}}};
+  const {q,d,close}=setup(false,sheets);
+  try{
+    const w=d.defaultView;
+    w.structuredClone=structuredClone;
+    w.loadCad();
+    w.selectCad('AB',false);
+    q('#design').onclick();
+    assert.equal(q('#ports').children.length,2);
+    assert.match(q('#parts').textContent,/Head/);
+    assert.match(q('#states').textContent,/open/);
+    q('#state-name').value='closed';
+    q('#save-state').onclick();
+    q('#save-rule').onclick();
+    const blocks=w.library().blocks;
+    assert.deepEqual(Object.keys(blocks),['VALVE']);
+    assert.ok(Object.hasOwn(blocks.VALVE.states,'closed'));
+  }finally{close()}
 });

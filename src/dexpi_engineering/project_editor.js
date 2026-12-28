@@ -77,6 +77,10 @@ function library(){
   }));
   return libraries.get(sheet.id);
 }
+function ruleKey(){
+  const name=drawing.labels[anchor][1];
+  return Object.keys(library().blocks).find(key=>key.toLowerCase()===name.toLowerCase())??name;
+}
 function localPoint(x,y){
   const [ox,oy,a,b,c,d]=drawing.frames[anchor],det=a*d-b*c;
   if(!det)throw Error('Invalid block transform');
@@ -122,7 +126,8 @@ function finishDesign(){
 $('design').onclick=()=>{
   anchor=selectedHandle;
   const name=drawing.labels[anchor][1];
-  const existing=library().blocks[name];
+  const blocks=library().blocks,key=ruleKey();
+  const existing=Object.hasOwn(blocks,key)?blocks[key]:null;
   if(existing&&!['OperatedValve','ButterflyValve'].includes(existing.class)){
     $('cad-info').textContent='This block already has a non-valve rule.';anchor=null;return;
   }
@@ -162,7 +167,7 @@ $('save-state').onclick=()=>{
 $('save-rule').onclick=()=>{
   if(!Object.keys(rule.ports).length){$('symbol-status').textContent='Place at least one port.';return}
   rule.class=$('valve-kind').value;
-  Object.defineProperty(library().blocks,drawing.labels[anchor][1],{value:structuredClone(rule),enumerable:true,configurable:true});
+  Object.defineProperty(library().blocks,ruleKey(),{value:structuredClone(rule),enumerable:true,configurable:true});
   $('symbol-status').textContent='Saved in this session. Export rules and load them in the DXF import wizard.';
 };
 $('export-rules').onclick=()=>download('recognition-rules.json',library());
