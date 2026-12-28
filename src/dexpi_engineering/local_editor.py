@@ -3,6 +3,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import json
 import secrets
+from . import eventlog
+from .corrections import digest
 
 from .connection_editor import render_editor
 from .corrections import validate_and_export
@@ -59,8 +61,12 @@ def make_server(context, ledger, geometry, out, port=8765):
                 if not isinstance(proposal, dict) or not proposal.get("actions"):
                     raise ValueError("At least one review action is required")
                 result = validate_and_export(context, proposal, out if self.path == "/apply" else None)
+                if self.path=="/apply":
+                    eventlog.audit("corrections_applied",action="apply-corrections",base_sha256=digest(context),output_written=True)
+                eventlog.emit("single_drawing_review_completed",action="apply-corrections" if self.path=="/apply" else "validate-corrections")
                 self.reply(200, {"result":result, "saved":self.path == "/apply"})
             except Exception as exc:
+                eventlog.emit("single_drawing_review_failed","ERROR",error_type=type(exc).__name__)
                 self.reply(400, {"error":str(exc)})
 
     return HTTPServer(("127.0.0.1", port), Handler)

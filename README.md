@@ -1,4 +1,4 @@
-# DEXPI Engineering — 0.4.0
+# DEXPI Engineering — 0.5.0
 
 A standalone, offline DXF-to-DEXPI engineering toolkit. Extract tagged assets, inspect source geometry, bridge an existing port-level model to DEXPI 2.0.1, review missing connections in a browser, connect drawings into a revisioned project, define activation matrices, trace expected routes, and expose read-only context through MCP.
 
@@ -113,7 +113,7 @@ python examples/multi-drawing/generate.py multi-drawing-demo
 dexpi-engineering serve-project multi-drawing-demo/project.json --matrix multi-drawing-demo/matrix.json --out demo-reviewed
 ```
 
-Open `http://127.0.0.1:8766/`. The workspace contains three views: connection review, activation matrix, and route viewer. The drawings show source connection geometry and named port markers (not a native DEXPI graphic or a full CAD rendering).
+Open `http://127.0.0.1:8766/`. The workspace contains connection review, activation matrix, route viewer with expected route checks, and system logs. The drawings show source connection geometry and named port markers (not a native DEXPI graphic or a full CAD rendering).
 
 To create a project from your own previously bridged contexts:
 
@@ -136,7 +136,7 @@ Use `project-add` to append another context. To replace a sheet, first disconnec
 
 An activation matrix is bound to the exact project digest. It contains sequences, integer step numbers, expected active/inactive assignments, explicit source-model port states, optional conditions, and optional external step or command tag labels. A tag is metadata, not executable PLC code. Missing state is unknown, not assumed closed or open. The browser matrix editor lets engineers assign states at the intersection of an object and step.
 
-The route engine uses reviewed inter-sheet links, explicit pipes, unconditional port groups and selected step-state port groups. It does not infer a valve state from an active bit. Conditional paths are excluded until explicitly resolved; opaque conditions and one-way port-group semantics are not evaluated. For simultaneous steps, contradictory assignments are rejected. Shared ports and mixed-media junctions block traversal. The result is a shortest structural path, not proof of actual flow, direction, capacity, sterility or safety.
+The route engine uses reviewed inter-sheet links, explicit pipes, unconditional port groups and selected step-state port groups. It does not infer a valve state from an active bit. Conditional paths are excluded until explicitly resolved; opaque conditions and one-way port-group semantics are not evaluated. For simultaneous steps, contradictory assignments are rejected. Shared ports and mixed-media junctions block traversal. The result includes the exact union of all simple source-to-destination routes, including parallel legs and ring sections. The legacy shortest path is also returned for compatibility. It is not proof of actual flow, direction, capacity, sterility or safety.
 
 ```bash
 dexpi-engineering matrix-create project-revision-2.json --out matrix.json
@@ -145,6 +145,23 @@ dexpi-engineering project-route multi-drawing-demo/project.json --medium product
 ```
 
 Repeat `--step SEQUENCE NUMBER` for multiple sequences. The browser currently selects one step at a time. A changed project requires a matrix reviewed against the new digest; the tool deliberately does not silently rebind it. Use `matrix-rebind old-project.json new-project.json old-matrix.json --reason "Reviewed unchanged drawings" --out revised-matrix.json` only when every referenced drawing hash is unchanged. The new copy records the migration and flags routes for re-review. If a referenced drawing changed, manual matrix review is required.
+
+### Parallel legs, rings and expected route checks
+
+![Fictional parallel legs and ring analysis](docs/images/parallel-route-check.png)
+
+The route engine computes **exact physical edge coverage** by decomposing the undirected connectivity graph into biconnected blocks. This avoids treating a loop attached at only one junction as a valid alternative destination route. Distinct parallel pipes are retained, and internal multi-port chambers are represented as groups rather than false independent routes. Green highlights show all available routes; orange dashed lines show traversable edges reachable from the source but outside every simple destination route. They are not necessarily dead ends or flowing pipes. The individual route list is bounded (32 by default); its truncation does **not** truncate the exact coverage. Cycle rank counts independent cycles, not named physical rings. Directional flow is not inferred.
+
+Try the [fictional parallel-route demo](examples/parallel-routes/README.md):
+
+```bash
+dexpi-engineering --log-dir demo-logs serve-project examples/parallel-routes/project.json --matrix examples/parallel-routes/matrix.json --out demo-ring-review
+dexpi-engineering --log-dir demo-logs matrix-check-routes examples/parallel-routes/project.json examples/parallel-routes/matrix.json
+```
+
+In the route viewer, select a source, destination and medium, then choose a step. Both open legs are highlighted together; the route selector can isolate an individually enumerated variant. Expected-route checks are stored in the activation matrix and explicitly authored in the same workspace: create a check for the chosen ports, select common edges, assign exclusive edges to named legs, then add a case selecting a step and the expected legs (none means blocked). The browser can capture the last traced coverage as a *selection* for manual review; it never declares that coverage correct automatically.
+
+The checker compares the exact physical pipe/off-page edge sets rather than the number of paths. Unexpected edges fail; missing edges fail if states are known. With unknown, conditional or unresolved one-way state definitions, the check is indeterminate unless an unexpected connected edge already proves a mismatch. This is intentionally conservative: unknown state warnings can relate to other components on the same medium. A pass establishes only matching expected connectivity under explicit source definitions, not process authorisation or measured flow. All cases remain revision-bound. CLI and MCP can use simultaneous steps; the browser case editor supports one selected step per case.
 
 ### Compare expected commands with an offline snapshot
 
@@ -193,10 +210,25 @@ Use the equivalent Windows executable path on Windows. The matrix argument is op
 | `get_connector_candidates` | Unconfirmed off-page candidates |
 | `validate_topology` | Structural findings, paginated |
 | `get_activation_matrix` | Expected sequence/step assignments |
-| `find_process_route` | Structural or expected-step path |
+| `find_process_route` | Complete structural or expected-step route coverage |
+| `check_route_expectations` | Run reviewed named-leg route checks |
 | `simulate_step` | Explicit step assignments and warnings |
 
 The SDK stdio handshake and actual tool calls are tested in CI. A specific local language model or SCADA integration has not been tested; external tag names are opaque labels. Give access only to trusted local MCP clients, and remember that a client may forward returned process data to its configured model.
+
+## 8. Local technical and audit logging
+
+By default, CLI, local browser server and MCP events are written under `~/.dexpi-engineering/logs` (or `DEXPI_LOG_DIR`). Override with global options **before** the command:
+
+```bash
+dexpi-engineering --log-dir local-logs --log-level DEBUG serve-project project.json --matrix matrix.json --out reviewed
+dexpi-engineering --log-dir local-logs logs --kind technical --level ERROR
+dexpi-engineering --log-dir local-logs logs --kind audit --format csv
+```
+
+The **System logs** tab offers technical/audit stream selection, level filtering, refresh and JSON/CSV export. It is available in local server mode only. Technical JSONL records contain UTC timestamp, severity, fixed event/operation name, elapsed milliseconds, counts, outcome and exception class where available. DEBUG, INFO, WARNING, ERROR and CRITICAL levels are supported. Raw input payloads, drawing/tag identifiers, CLI arguments, tokens and exception message strings are not logged. The detailed error remains in the current CLI or browser response.
+
+Technical streams rotate at 2 MiB with five backups **per process session**, so concurrently running local editor/MCP processes use separate streams. Older sessions are not automatically deleted; manage their retention on the engineering workstation. The central viewer reads recent tails of up to 100 technical files and limits the returned event count. Audit JSONL is separate, appended on successful file creation/review actions, never rotated or purged by the application, and contains revision digests where available. It is not a tamper-proof compliance archive. Audit-write failure is reported; an output may already have been written, so inspect it before retrying. Do not copy any real logs to Git.
 
 ## Development
 
@@ -209,4 +241,4 @@ npm test
 
 GitHub Actions runs Python DEXPI/MCP and JavaScript DOM tests on each push and pull request. Only fictional examples belong in this repository. Do not commit real drawings, plant identifiers, exports, PLC code or credentials. See [AGENTS.md](AGENTS.md).
 
-Dependencies: ezdxf 1.4.5, optional pyDEXPI 2.3.0 and MCP Python SDK 1.30.0. No third-party project source code was copied. Review and choose a project license before public distribution.
+Dependencies: ezdxf 1.4.5, NetworkX 3.x, optional pyDEXPI 2.3.0 and MCP Python SDK 1.30.0. No third-party project source code was copied. Review and choose a project license before public distribution.

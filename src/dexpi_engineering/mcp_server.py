@@ -4,6 +4,7 @@ No file paths are accepted by tools. Nothing executes PLC tags, writes to the
 project, calls a model provider or opens an externally accessible listener.
 """
 from copy import deepcopy
+from .eventlog import traced
 from typing import Any
 from .project import validate, candidates, endpoint, sheet_index
 from .activation import validate_matrix, selections
@@ -36,11 +37,13 @@ def build_server(project, matrix=None):
                 "next_offset":offset+limit if offset+limit<len(records) else None}
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.get_project")
     def get_project() -> dict[str, Any]:
         """Get project revision, drawing IDs and aggregate topology counts."""
         return {k:v for k,v in report.items() if k not in ("findings","connectors")} | {"drawing_ids":list(index),"finding_count":len(report["findings"])}
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.get_equipment")
     def get_equipment(sheet: str="", tag: str="", offset: int=0, limit: int=50) -> dict[str, Any]:
         """List physical objects and component ports. Exact sheet scope, optional case-insensitive tag filter."""
         if sheet and sheet not in index:
@@ -60,6 +63,7 @@ def build_server(project, matrix=None):
         return page(records,offset,limit)
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.get_connections")
     def get_connections(sheet: str="", medium: str="", offset: int=0, limit: int=50) -> dict[str, Any]:
         """List intra-sheet physical pipes and explicitly reviewed inter-sheet links."""
         if sheet and sheet not in index:
@@ -81,16 +85,19 @@ def build_server(project, matrix=None):
         return page(records,offset,limit)
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.validate_topology")
     def validate_topology(offset: int=0, limit: int=50) -> dict[str, Any]:
         """List structural validation findings, including unlinked connectors and duplicate tags."""
         return page(report["findings"],offset,limit)
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.get_connector_candidates")
     def get_connector_candidates(offset: int=0, limit: int=50) -> dict[str, Any]:
         """Suggest exact connector-label matches; results are not connected or approved automatically."""
         return page(candidates(p),offset,limit)
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.get_activation_matrix")
     def get_activation_matrix(sequence: str="", offset: int=0, limit: int=20) -> dict[str, Any]:
         """Read configured sequence/step activation rows. External tag mappings are opaque labels."""
         if m is None:
@@ -100,14 +107,16 @@ def build_server(project, matrix=None):
         return {"configured":True,**page(records,offset,limit)}
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.find_process_route")
     def find_process_route(start_sheet: str,start_item: str,start_port: str,
                            end_sheet: str,end_item: str,end_port: str,medium: str,
                            step_selections: list[dict] | None=None) -> dict[str, Any]:
-        """Find one structural or expected step connectivity path. Not actual flow or a safety assessment."""
+        """Find complete structural or expected-step route coverage, with bounded individual route listing. Not actual flow or safety assessment."""
         return find_route(p,endpoint(start_sheet,start_item,start_port),endpoint(end_sheet,end_item,end_port),
                           medium,m if step_selections else None,step_selections)
 
     @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.simulate_step")
     def simulate_step(sequence: str,step: int) -> dict[str, Any]:
         """Return expected explicitly assigned activations for a selected step; no commands are executed."""
         if m is None:
@@ -116,6 +125,14 @@ def build_server(project, matrix=None):
         return {"status":"draft","sequence":sequence,"step":step,
                 "assignments":[{"sheet":s,"item":i,**v} for (s,i),v in state.items()],"warnings":warnings,
                 "limitations":"Expected assignments only. Conditional logic and actual PLC state are not evaluated."}
+    @server.tool(annotations=readonly,structured_output=True)
+    @traced("mcp.check_route_expectations")
+    def check_route_expectations() -> dict[str, Any]:
+        """Run explicit reviewed route cases from the fixed activation matrix."""
+        if m is None:
+            raise ValueError("No activation matrix configured")
+        from .route_checks import run_checks
+        return run_checks(p,m)
     return server
 
 

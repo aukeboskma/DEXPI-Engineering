@@ -28,3 +28,10 @@ dist/
 # Never commit real plant drawings, PLC logic, or credentials.
 
 node_modules/
+
+/logs/
+*.jsonl
+*.jsonl.*
+
+/demo-logs/
+/demo-ring-review/

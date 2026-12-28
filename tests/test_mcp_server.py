@@ -22,7 +22,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 async with ClientSession(r,w) as client:
                     await client.initialize()
                     tools=(await client.list_tools()).tools
-                    self.assertEqual(len(tools),8)
+                    self.assertEqual(len(tools),9)
                     self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
                     result=await client.call_tool("get_project",{})
                     self.assertFalse(result.isError)
