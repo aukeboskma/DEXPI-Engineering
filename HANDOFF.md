@@ -24,6 +24,12 @@ writes a local JSON file. Apply to wizard updates the pending import. Reimport
 to rebuild the model. The diagram shows local ports, not exact CAD geometry.
 Use Symbol Designer to place ports on actual CAD blocks including pumps.
 
+## Import tuning
+
+The two optional DXF recognition keys are documented in README. Older releases
+ignore these keys. Test with fictional fixtures and keep private rules external.
+Review proposed crossing joins and unresolved tags before downstream use.
+
 ## Equipment and port media
 
 Choose Tank for large block references. Set each port medium from the configured
@@ -116,3 +122,10 @@ Set Max gap in drawing units and use Propose gap joins before selecting an end.
 Only unique facing horizontal or vertical ends of the same known medium qualify.
 Review each proposed join. Unrecognized equipment may occupy a gap. Both ends of an intermediate segment may join distinct open ends. Splits and
 port edits remain exclusive. The default gap is five drawing units. Crossings are not converted to branches.
+
+## Object connections
+
+Select an open end and click a recognized object path or its tag. Choose a port
+if needed, then Add. Only free DXF ports with no assigned medium may inherit
+the pipe medium through an explicit proposal. Previously generated review
+files need regeneration to include handle ownership and inference metadata.
