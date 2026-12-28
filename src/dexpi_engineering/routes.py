@@ -3,8 +3,8 @@
 Piping endpoint order is not reliable physical direction. This graph establishes
 connectivity only, not pressure, flow, sterility, hydraulic capacity or safety.
 """
-from collections import defaultdict, deque
-from itertools import combinations
+from collections import defaultdict
+import networkx as nx
 
 from .project import validate, sheet_index, endpoint, node
 from .activation import selections
@@ -51,6 +51,7 @@ def graph(project, medium, states=None):
             names=list(permanent)
             if selected and not selected["conditional"] and selected.get("state") is not None:
                 names.append(selected["state"])
+            groups_graph=nx.Graph()
             for state in dict.fromkeys(names):
                 # The supplied state format contains unordered port groups. A one-way
                 # path cannot be reconstructed from them; fail closed.
@@ -65,8 +66,16 @@ def graph(project, medium, states=None):
                         raise ValueError("Invalid internal port group")
                     compatible=[(sheet,item,p) for p in dict.fromkeys(group)
                                 if data["ports"].get((sheet,item,p))==medium and usable((sheet,item,p))]
-                    for a,b in combinations(compatible,2):
-                        add(a,b,"internal",sheet=sheet,item=item,state=state)
+                    if len(compatible)>1:
+                        groups_graph.add_nodes_from(compatible)
+                        groups_graph.add_edges_from((compatible[0],p) for p in compatible[1:])
+            # A common chamber is a star, not a clique. A clique would create
+            # fictitious alternate paths/cycles through unused ports of one valve.
+            for component in nx.connected_components(groups_graph):
+                ps=sorted(component)
+                group=("internal_group",sheet,item,tuple(n[2] for n in ps))
+                for n in ps:
+                    add(n,group,"internal",sheet=sheet,item=item,states=list(dict.fromkeys(names)))
     for link in project["links"]:
         a,b=node(link["out"]),node(link["in"])
         if index[a[0]]["ports"][a]==medium:
@@ -74,10 +83,125 @@ def graph(project, medium, states=None):
     return adjacency,warnings
 
 
-def find_route(project, start, end, medium, matrix=None, selected=None):
-    """Return one shortest structural path; do not claim unique or actual flow."""
+def _edge_rows(adjacency):
+    """Subdivide every edge; preserves distinct parallel physical pipes in a simple graph."""
+    g=nx.Graph()
+    g.add_nodes_from(adjacency)
+    records={}
+    seen=set()
+    for a,neighbors in adjacency.items():
+        for b,edge in neighbors:
+            marker=id(edge)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            # A self-loop cannot lie on a simple start-to-destination path.
+            if a==b:
+                continue
+            token=("edge",len(records))
+            records[token]=(a,b,edge)
+            g.add_edge(a,token)
+            g.add_edge(token,b)
+    return g,records
+
+
+def _corridor(g,a,b):
+    """Exact union of simple s-t paths via the undirected block-cut tree.
+
+    The blocks along the unique block-tree path contain exactly the graph
+    edges that participate in at least one simple a-b path. A ring attached
+    at only one articulation point is deliberately excluded.
+    """
+    if not nx.has_path(g,a,b):
+        return nx.Graph()
+    blocks=list(nx.biconnected_component_edges(g))
+    tree=nx.Graph()
+    for i,edges in enumerate(blocks):
+        block=("block",i)
+        vertices={v for edge in edges for v in edge}
+        tree.add_edges_from((block,v) for v in vertices)
+    selected={n[1] for n in nx.shortest_path(tree,a,b) if len(n)==2 and n[0]=="block"}
+    corridor=nx.Graph()
+    for i in selected:
+        corridor.add_edges_from(blocks[i])
+    return corridor
+
+
+def _path_rows(path,records):
+    """Collapse virtual chamber nodes back to a real port-to-port transition."""
+    result=[]
+    i=0
+    while i<len(path)-1:
+        a,token,b=path[i:i+3]
+        edge=records[token][2]
+        if len(b)==4:
+            # Physical port -> common chamber -> physical port.
+            other=path[i+4]
+            result.append({"from":endpoint(*a),"to":endpoint(*other),**edge})
+            i+=4
+        else:
+            result.append({"from":endpoint(*a),"to":endpoint(*b),**edge})
+            i+=2
+    return result
+
+
+def _paths(corridor,a,b,limit,budget):
+    """Bound route enumeration, never the exact corridor coverage."""
+    paths=[]
+    stack=[iter(corridor[a])]
+    path=[a]
+    visited={a}
+    expansions=0
+    while stack:
+        try:
+            n=next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            visited.remove(path.pop())
+            continue
+        expansions+=1
+        if expansions>budget:
+            return paths,False
+        if n in visited:
+            continue
+        if n==b:
+            if len(paths)>=limit:
+                return paths,False
+            paths.append(path+[b])
+            continue
+        path.append(n)
+        visited.add(n)
+        stack.append(iter(corridor[n]))
+    return paths,True
+
+
+def edge_ref(edge):
+    if edge["kind"]=="pipe":
+        return {"kind":"pipe","sheet":edge["sheet"],"id":edge["id"]}
+    if edge["kind"]=="offpage":
+        return {"kind":"offpage","id":edge["id"]}
+    raise ValueError("Expected a pipe or reviewed off-page reference")
+
+
+def _physical_rows(tokens,records):
+    rows=[]
+    for token in sorted(tokens,key=lambda t:t[1]):
+        a,b,meta=records[token]
+        if meta["kind"] in ("pipe","offpage"):
+            rows.append({"from":endpoint(*a),"to":endpoint(*b),**meta})
+    return rows
+
+
+def find_route(project, start, end, medium, matrix=None, selected=None, *, max_routes=32, search_budget=100000):
+    """Compute full structural corridor and a bounded list of simple routes.
+
+    The legacy path field remains the shortest representative route. Coverage
+    is exact even when the list of individual routes is truncated.
+    """
     if not isinstance(medium,str) or not medium:
         raise ValueError("Specify a physical medium")
+    if type(max_routes) is not int or not 1<=max_routes<=200 or type(search_budget) is not int or not 1<=search_budget<=1000000:
+        raise ValueError("Invalid route enumeration limits")
     if selected and matrix is None:
         raise ValueError("Step selections require an activation matrix")
     state,warnings=selections(project,matrix,selected or []) if matrix is not None else ({},[])
@@ -87,24 +211,38 @@ def find_route(project, start, end, medium, matrix=None, selected=None):
         raise ValueError("Select distinct start and end ports")
     if a not in adjacency or b not in adjacency:
         raise ValueError("Unknown or incompatible start/end port")
-    q=deque([a]); prev={a:None}
-    while q and b not in prev:
-        here=q.popleft()
-        for there,edge in adjacency[here]:
-            if there not in prev:
-                prev[there]=(here,edge)
-                q.append(there)
-    path=[]
-    if b in prev:
-        here=b
-        while prev[here] is not None:
-            before,edge=prev[here]
-            path.append({"from":endpoint(*before),"to":endpoint(*here),**edge})
-            here=before
-        path.reverse()
-    return {"status":"draft","found":b in prev,"medium":medium,
+    g,records=_edge_rows(adjacency)
+    corridor=_corridor(g,a,b)
+    found=a in corridor
+    routes=[]
+    complete=True
+    shortest=[]
+    if found:
+        shortest=_path_rows(nx.shortest_path(corridor,a,b),records)
+        paths,complete=_paths(corridor,a,b,max_routes,search_budget)
+        routes=[_path_rows(p,records) for p in paths]
+        if not routes:
+            routes=[shortest]
+            complete=False
+    def in_graph(h,token):
+        x,y,_=records[token]
+        return h.has_edge(x,token) and h.has_edge(token,y)
+    on_route={token for token in records if in_graph(corridor,token)}
+    reachable=nx.node_connected_component(g,a)
+    outside={token for token in records if token in reachable and token not in on_route}
+    cycle_rank=corridor.number_of_edges()-corridor.number_of_nodes()+1 if found else 0
+    reachable_graph=g.subgraph(reachable)
+    reachable_cycle_rank=reachable_graph.number_of_edges()-reachable_graph.number_of_nodes()+1
+    return {"status":"draft","found":found,"medium":medium,
             "mode":"expected_step_connectivity" if selected else "structural_connectivity",
-            "start":start,"end":end,"path":path,"selected_steps":selected or [],
-            "active_objects":[{"sheet":s,"item":i,**v} for (s,i),v in state.items() if v["active"]],
+            "start":start,"end":end,"path":shortest,"routes":routes,
+            "route_edges":_physical_rows(on_route,records),
+            "reachable_outside_route":_physical_rows(outside,records),
+            "coverage_complete":True,"route_list_complete":complete,
+            "route_count":len(routes) if complete else None,"routes_listed":len(routes),
+            "has_alternatives":cycle_rank>0,"corridor_cycle_rank":cycle_rank,
+            "reachable_cycle_rank":reachable_cycle_rank,"selected_steps":selected or [],
+            "active_objects":[{"sheet":s,"item":i,**v} for (s,i),v in state.items() if v["active"] and not v["conditional"]],
+            "conditional_assignments":[{"sheet":s,"item":i,**v} for (s,i),v in state.items() if v["conditional"]],
             "warnings":warnings+graph_warnings,
-            "limitations":"Connectivity only; not a unique route, actual flow, hydraulic calculation or process safety approval."}
+            "limitations":"Undirected expected connectivity, not actual flow, direction, hydraulic calculation or process safety approval."}
