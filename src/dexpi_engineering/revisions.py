@@ -45,6 +45,16 @@ def rebind_matrix(old,new,matrix,reason):
     if report["old_sha256"]==report["new_sha256"]:
         raise ValueError("Matrix already belongs to this project revision")
     refs={a["sheet"] for seq in matrix["sequences"] for step in seq["steps"] for a in step["activations"]}
+    old_links={l["id"]:l for l in old["links"]};new_links={l["id"]:l for l in new["links"]}
+    for check in matrix.get("route_checks",[]):
+        refs.update((check["start"]["sheet"],check["end"]["sheet"]))
+        for r in check.get("common_edges",[])+[r for l in check["legs"] for r in l["edges"]]:
+            if r["kind"]=="pipe":
+                refs.add(r["sheet"])
+            else:
+                if old_links.get(r["id"])!=new_links.get(r["id"]):
+                    raise ValueError("Referenced off-page link changed; review route checks manually")
+                link=old_links[r["id"]];refs.update((link["out"]["sheet"],link["in"]["sheet"]))
     for sheet in refs:
         if sheet not in new["sheets"] or old["sheets"][sheet]["sha256"]!=new["sheets"][sheet]["sha256"]:
             raise ValueError(f"Referenced drawing changed or was removed: {sheet}; review its activation rows manually")

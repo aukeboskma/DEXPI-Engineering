@@ -8,13 +8,13 @@ const b={...a,sheet:'B',direction:'in'};
 const data={report:{project_id:'FICTIONAL',revision:1,sha256:'demo',sheets:2,items:3,physical_edges:2,connectors:[a,b],findings:[]},
   sheets:[{id:'A',items:[{id:'OPC',category:'connector',ports:[{port:'P',medium:'product',xy:[20,0]}],states:[]},
     {id:'VALVE',tag:'YV100100',category:'component',ports:[{port:'L',medium:'product',xy:[0,0]}],states:['open','closed']}],
-    edges:[{id:'A1',medium:'product',points:[[0,0],[20,0]]}]},{id:'B',items:[{id:'OPC',category:'connector',ports:[{port:'P',medium:'product',xy:[0,0]}],states:[]}],edges:[]}],
+    edges:[{id:'A1',medium:'product',points:[[0,0],[20,0]]},{id:'A2',medium:'product',points:[[0,0],[10,10],[20,0]]},{id:'SIDE',medium:'product',points:[[0,0],[-10,0]]}]},{id:'B',items:[{id:'OPC',category:'connector',ports:[{port:'P',medium:'product',xy:[0,0]}],states:[]}],edges:[]}],
   candidates:[{out:a,in:b,code:'DEMO',medium:'product',ambiguous:false}],links:[],
   matrix:{format:'dexpi-activation-matrix',schema_version:1,project_sha256:'demo',sequences:[]},patch_format:'dexpi-project-link-review'};
 function setup(session=false){
   const payload={...data,...(session?{session:{token:'test-token'}}:{})};
   const page=fs.readFileSync(dir+'project_editor.html','utf8').replace('__DATA__',JSON.stringify(payload)).replace('__SCRIPT__',fs.readFileSync(dir+'project_editor.js','utf8'));
-  const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,opt)=>{requests.push({path,body:JSON.parse(opt.body)});return {ok:true,json:async()=>({result:path==='/route'?{found:true,path:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],warnings:[]}:{revision:2,links:1,sequences:1,steps:1}})}}}});
+  const requests=[];const dom=new JSDOM(page,{runScripts:'dangerously',beforeParse(w){w.fetch=async(path,opt)=>{requests.push({path,body:JSON.parse(opt.body)});return {ok:true,json:async()=>({result:path==='/route'?{found:true,path:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],route_edges:[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b},{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}],routes:[[{kind:'pipe',sheet:'A',id:'A1',from:a,to:b}],[{kind:'pipe',sheet:'A',id:'A2',from:a,to:b}]],route_count:2,route_list_complete:true,has_alternatives:true,reachable_outside_route:[{kind:'pipe',sheet:'A',id:'SIDE',from:a,to:b}],warnings:[]}:path==='/logs'?{records:[{timestamp:'2026-01-01T00:00:00Z',level:'ERROR',event:'fictional_error',action:'route'}]}:path==='/route-checks'?{cases:1,counts:{pass:1},results:[]}:{revision:2,links:1,sequences:1,steps:1}})}}}});
   const d=dom.window.document;return {q:s=>d.querySelector(s),d,requests,close:()=>dom.window.close()}
 }
 test('candidate review, reason required, undo, local save',async()=>{
@@ -45,5 +45,30 @@ test('route response highlights a pipe and stale import is refused',async()=>{
   q('#show-route').click();await q('#trace').onclick();assert.equal(requests[0].path,'/route');assert(q('#route-drawings .highlight'));
   q('#show-links').click();q('#import-links').click();Object.defineProperty(q('#file'),'files',{value:[{text:async()=>JSON.stringify({format:data.patch_format,schema_version:1,base_sha256:'wrong',actions:[]})}],configurable:true});
   await q('#file').onchange();assert.match(q('#status').textContent,/does not match project revision/);
+ }finally{close()}
+});
+
+test('all parallel legs highlighted, variant selection and outside branch',async()=>{
+ const {q,d,close}=setup(true);
+ try{
+  q('#show-route').click();await q('#trace').onclick();
+  assert.equal(d.querySelectorAll('#route-drawings .highlight').length,2);
+  assert.equal(d.querySelectorAll('#route-drawings .outside').length,1);
+  q('#route-variant').value='0';q('#route-variant').onchange();
+  assert.equal(d.querySelectorAll('#route-drawings .highlight').length,1);
+  q('#show-outside').checked=false;q('#show-outside').onchange();
+  assert.equal(d.querySelectorAll('#route-drawings .outside').length,0);
+ }finally{close()}
+});
+test('route-check authoring and log viewer',async()=>{
+ const {q,d,requests,close}=setup(true);
+ try{
+  q('#show-matrix').click();q('#sequence-id').value='FILL';q('#sequence-name').value='Filling';q('#add-sequence').click();
+  q('#step-number').value='20';q('#step-name').value='Transfer';q('#add-step').click();
+  q('#show-route').click();q('#route-end').selectedIndex=1;q('#check-name').value='Transfer paths';q('#add-check').click();
+  q('#leg-name').value='Leg 1';q('#check-edges').options[0].selected=true;q('#add-leg').click();
+  q('#case-id').value='20';q('#case-legs').options[0].selected=true;q('#add-case').click();
+  await q('#run-checks').onclick();const r=requests.find(x=>x.path==='/route-checks');assert.equal(r.body.route_checks[0].legs[0].name,'Leg 1');assert.equal(r.body.route_checks[0].cases[0].selected_steps[0].step,20);
+  q('#show-logs').click();await q('#refresh-logs').onclick();assert.match(q('#log-table').textContent,/fictional_error/);
  }finally{close()}
 });

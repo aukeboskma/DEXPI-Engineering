@@ -146,3 +146,41 @@ class RouteCheckTests(unittest.TestCase):
         p,m=fixture();checks(m)
         m["route_checks"][0]["legs"][0]["edges"].append(m["route_checks"][0]["common_edges"][0])
         with self.assertRaises(ValueError):validate_matrix(p,m)
+
+class RingServerTests(unittest.TestCase):
+    def test_route_checks_logs_and_audit_end_to_end(self):
+        import json,re
+        from http.client import HTTPConnection
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from threading import Thread
+        from dexpi_engineering.project_editor import make_server
+        from dexpi_engineering import eventlog
+        p,m=fixture();checks(m)
+        with TemporaryDirectory() as t:
+            eventlog.configure(Path(t)/"logs")
+            try:
+                with make_server(p,m,Path(t)/"out",0) as server:
+                    thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+                    client=HTTPConnection("127.0.0.1",server.server_port,timeout=20)
+                    try:
+                        client.request("GET","/")
+                        r=client.getresponse();self.assertEqual(r.status,200)
+                        token=json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>',r.read().decode()).group(1))["session"]["token"]
+                        def post(path,data,auth=token):
+                            client.request("POST",path,json.dumps(data),{"Content-Type":"application/json","X-Review-Token":auth})
+                            r=client.getresponse();return r.status,json.loads(r.read())
+                        status,r=post("/route-checks",m)
+                        self.assertEqual(status,200,r);self.assertEqual(r["result"]["counts"],{"pass":4})
+                        self.assertEqual(post("/logs",{},"wrong")[0],403)
+                        status,r=post("/logs",{"kind":"technical"})
+                        self.assertEqual(status,200)
+                        self.assertTrue(any(x["event"]=="route_case_checked" for x in r["result"]["records"]))
+                        self.assertEqual(post("/save-matrix",m)[0],200)
+                        status,r=post("/logs",{"kind":"audit"})
+                        self.assertEqual(status,200)
+                        self.assertEqual(r["result"]["records"][0]["event"],"matrix_saved")
+                    finally:
+                        client.close();server.shutdown();thread.join(timeout=10)
+            finally:
+                eventlog.close()

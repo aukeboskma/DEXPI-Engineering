@@ -112,15 +112,16 @@ def run_checks(project,matrix):
             def unpack(k):
                 return {"kind":"pipe","sheet":k[1],"id":k[2]} if k[0]=="pipe" else {"kind":"offpage","id":k[1]}
             uncertain=any(w["code"] in ("conditional_activation_not_evaluated","unknown_port_state","one_way_path_requires_direction") for w in r["warnings"])
-            status="fail" if unexpected or (missing and not uncertain) else "indeterminate" if uncertain else "pass"
-            emit("route_case_checked","INFO" if status=="pass" else "WARNING",outcome=status,findings=len(missing)+len(unexpected))
+            unexpected_connectivity=not case["expected_legs"] and r["found"]
+            status="fail" if unexpected or unexpected_connectivity or (missing and not uncertain) else "indeterminate" if uncertain else "pass"
+            emit("route_case_checked","INFO" if status=="pass" else "WARNING",outcome=status,findings=len(missing)+len(unexpected)+int(unexpected_connectivity))
             results.append({"check_id":check["id"],"name":check["name"],"case_id":case["id"],"status":status,
                             "selected_steps":case["selected_steps"],"expected_legs":case["expected_legs"],
                             "calculated_legs":calculated,"partial_legs":partial,
                             "missing_edges":[unpack(k) for k in sorted(missing)],
                             "unexpected_edges":[unpack(k) for k in sorted(unexpected)],
-                            "found":r["found"],"route_count":r["route_count"],
-                            "route_edges":r["route_edges"],"reachable_outside_route":r["reachable_outside_route"],
+                            "found":r["found"],"unexpected_connectivity":unexpected_connectivity,"route_count":r["route_count"],
+                            "route_edges":r["route_edges"],"route_internal_groups":r["route_internal_groups"],"reachable_outside_route":r["reachable_outside_route"],
                             "warnings":r["warnings"]})
     return {"status":"draft","cases":len(results),"counts":dict(Counter(r["status"] for r in results)),
             "results":results,"limitations":"Pass means edge coverage matches the reviewed expected legs under declared states, not actual flow or safety."}

@@ -32,3 +32,6 @@ node_modules/
 /logs/
 *.jsonl
 *.jsonl.*
+
+/demo-logs/
+/demo-ring-review/

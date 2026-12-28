@@ -1,0 +1,197 @@
+{
+  "format": "dexpi-activation-matrix",
+  "schema_version": 1,
+  "project_sha256": "8af7694c52c9c755342fda0af069aec14559f4466b2e1ac1dd142f0205fab657",
+  "sequences": [
+    {
+      "id": "TRANSFER",
+      "name": "Fictional transfer",
+      "steps": [
+        {
+          "number": 10,
+          "name": "Step 10",
+          "activations": [
+            {
+              "sheet": "RING",
+              "item": "YV100100",
+              "active": true,
+              "state": "open"
+            },
+            {
+              "sheet": "RING",
+              "item": "YV100200",
+              "active": false,
+              "state": "closed"
+            }
+          ]
+        },
+        {
+          "number": 20,
+          "name": "Step 20",
+          "activations": [
+            {
+              "sheet": "RING",
+              "item": "YV100100",
+              "active": false,
+              "state": "closed"
+            },
+            {
+              "sheet": "RING",
+              "item": "YV100200",
+              "active": true,
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "number": 30,
+          "name": "Step 30",
+          "activations": [
+            {
+              "sheet": "RING",
+              "item": "YV100100",
+              "active": true,
+              "state": "open"
+            },
+            {
+              "sheet": "RING",
+              "item": "YV100200",
+              "active": true,
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "number": 40,
+          "name": "Step 40",
+          "activations": [
+            {
+              "sheet": "RING",
+              "item": "YV100100",
+              "active": false,
+              "state": "closed"
+            },
+            {
+              "sheet": "RING",
+              "item": "YV100200",
+              "active": false,
+              "state": "closed"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "route_checks": [
+    {
+      "id": "TRANSFER-ROUTES",
+      "name": "Reviewed parallel transfer",
+      "start": {
+        "sheet": "RING",
+        "item": "TA100100",
+        "port": "P"
+      },
+      "end": {
+        "sheet": "RING",
+        "item": "TA100200",
+        "port": "P"
+      },
+      "medium": "product",
+      "common_edges": [
+        {
+          "kind": "pipe",
+          "sheet": "RING",
+          "id": "FEED"
+        },
+        {
+          "kind": "pipe",
+          "sheet": "RING",
+          "id": "DEST"
+        }
+      ],
+      "legs": [
+        {
+          "id": "leg1",
+          "name": "Leg 1",
+          "edges": [
+            {
+              "kind": "pipe",
+              "sheet": "RING",
+              "id": "LEG1-A"
+            },
+            {
+              "kind": "pipe",
+              "sheet": "RING",
+              "id": "LEG1-B"
+            }
+          ]
+        },
+        {
+          "id": "leg2",
+          "name": "Leg 2",
+          "edges": [
+            {
+              "kind": "pipe",
+              "sheet": "RING",
+              "id": "LEG2-A"
+            },
+            {
+              "kind": "pipe",
+              "sheet": "RING",
+              "id": "LEG2-B"
+            }
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "id": "10",
+          "selected_steps": [
+            {
+              "sequence": "TRANSFER",
+              "step": 10
+            }
+          ],
+          "expected_legs": [
+            "leg1"
+          ]
+        },
+        {
+          "id": "20",
+          "selected_steps": [
+            {
+              "sequence": "TRANSFER",
+              "step": 20
+            }
+          ],
+          "expected_legs": [
+            "leg2"
+          ]
+        },
+        {
+          "id": "30",
+          "selected_steps": [
+            {
+              "sequence": "TRANSFER",
+              "step": 30
+            }
+          ],
+          "expected_legs": [
+            "leg1",
+            "leg2"
+          ]
+        },
+        {
+          "id": "40",
+          "selected_steps": [
+            {
+              "sequence": "TRANSFER",
+              "step": 40
+            }
+          ],
+          "expected_legs": []
+        }
+      ]
+    }
+  ]
+}

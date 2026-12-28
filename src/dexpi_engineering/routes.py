@@ -234,6 +234,15 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
     on_route={token for token in records if in_graph(corridor,token)}
     reachable=nx.node_connected_component(g,a)
     outside={token for token in records if token in reachable and token not in on_route}
+    groups=defaultdict(set)
+    for token in on_route:
+        x,y,meta=records[token]
+        if meta["kind"]=="internal":
+            port,group=(x,y) if len(x)==3 else (y,x)
+            groups[group].add(port[2])
+    internal_groups=[{"sheet":g[1],"item":g[2],"ports":sorted(ps)} for g,ps in sorted(groups.items())]
+    branch_points=[{"sheet":n[0],"item":n[1],"port":n[2],"degree":corridor.degree(n)}
+                   for n in corridor if len(n)==3 and corridor.degree(n)>2]
     cycle_rank=corridor.number_of_edges()-corridor.number_of_nodes()+1 if found else 0
     reachable_graph=g.subgraph(reachable)
     reachable_cycle_rank=reachable_graph.number_of_edges()-reachable_graph.number_of_nodes()+1
@@ -241,7 +250,8 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
     return {"status":"draft","found":found,"medium":medium,
             "mode":"expected_step_connectivity" if selected else "structural_connectivity",
             "start":start,"end":end,"path":shortest,"routes":routes,
-            "route_edges":_physical_rows(on_route,records),
+            "route_edges":_physical_rows(on_route,records),"route_internal_groups":internal_groups,
+            "corridor_branch_points":branch_points,
             "reachable_outside_route":_physical_rows(outside,records),
             "coverage_complete":True,"route_list_complete":complete,
             "route_count":len(routes) if complete else None,"routes_listed":len(routes),

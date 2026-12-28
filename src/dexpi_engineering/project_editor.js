@@ -37,7 +37,7 @@ function overview(links,container='overview',active=null){
   for(const l of links){const a=positions.get(l.out.sheet),b=positions.get(l.in.sheet);if(!a||!b)continue;svg.append(V('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:active?(active.has(l.id)?'#16845c':'#b0bec9'):(l.proposed?'#d18a28':'#16845c'),'stroke-width':active&&active.has(l.id)?5:3,'stroke-dasharray':l.proposed?'7 4':''}))}
   for(const s of D.sheets){const [x,y]=positions.get(s.id),r=V('rect',{x:x-83,y:y-30,width:166,height:60,rx:6,fill:'#fff',stroke:'#9eb2c2'});svg.append(r);const t=V('text',{x,y:y-3,'text-anchor':'middle','font-size':14,fill:'#203c52'});t.textContent='P&ID '+s.id;svg.append(t);const sub=V('text',{x,y:y+15,'text-anchor':'middle','font-size':10,fill:'#587387'});sub.textContent=s.items.length+' objects · '+s.edges.length+' connections';svg.append(sub)}
 }
-function drawSheets(container,links,route=[],outside=[]){
+function drawSheets(container,links,route=[],outside=[],groups=[]){
   container.replaceChildren();const used=new Set(links.flatMap(l=>[key(l.out),key(l.in)])),highlight=new Set(route.filter(r=>r.kind==='pipe').map(r=>JSON.stringify([r.sheet,r.id]))),chosen=new Set(selected().filter(Boolean).map(key)),side=new Set(outside.filter(r=>r.kind==='pipe').map(r=>JSON.stringify([r.sheet,r.id])));
   for(const s of D.sheets){
     const card=E('div');card.className='sheet';card.append(E('h3','P&ID '+s.id));const svg=V('svg',{'aria-label':'Drawing '+s.id});card.append(svg);container.append(card);
@@ -51,6 +51,7 @@ function drawSheets(container,links,route=[],outside=[]){
       const t=V('title',{});t.textContent=e.id+' · '+e.medium;p.append(t);svg.append(p)}
     for(const o of s.items){
       if(o.bb?.length===4){const [x0,y0,x1,y1]=o.bb;svg.append(V('rect',{x:Math.min(x0,x1),y:-Math.max(y0,y1),width:Math.abs(x1-x0),height:Math.abs(y1-y0),fill:'#dbe9ef','fill-opacity':.4,stroke:'#94aab9','stroke-width':.4}));const t=V('text',{x:(x0+x1)/2,y:-Math.max(y0,y1)-1,'text-anchor':'middle',class:'tag'});t.textContent=o.tag||o.id;svg.append(t)}
+      for(const group of groups.filter(g=>g.sheet===s.id&&g.item===o.id)){const xy=o.ports.filter(p=>group.ports.includes(p.port)&&Array.isArray(p.xy)).map(p=>p.xy);if(xy.length>1){const center=[xy.reduce((sum,p)=>sum+p[0],0)/xy.length,xy.reduce((sum,p)=>sum+p[1],0)/xy.length];for(const p of xy)svg.append(V('line',{x1:p[0],y1:-p[1],x2:center[0],y2:-center[1],stroke:'#149b61','stroke-width':3,'vector-effect':'non-scaling-stroke','stroke-dasharray':'3 2'}))}}
       const c=connectors.find(c=>c.sheet===s.id&&c.item===o.id);
       if(!c)continue;const p=o.ports.find(p=>p.port===c.port);if(!p?.xy)continue;const marker=V('circle',{cx:p.xy[0],cy:-p.xy[1],r:Math.max(.7,pad*.15),class:'connector'+(used.has(key(c))?' linked':'')+(chosen.has(key(c))?' selected':''),tabindex:'0','aria-label':label(c)});const t=V('title',{});t.textContent=label(c)+' · '+c.direction.toUpperCase();marker.append(t);marker.onclick=()=>selectConnector(c);marker.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectConnector(c)}};svg.append(marker)
     }
@@ -136,7 +137,8 @@ function paintRoute(){
   const path=v===''?coverage:r.routes[Number(v)];
   const outside=$('show-outside').checked?(r.reachable_outside_route||[]):[];
   overview(D.links,'route-overview',new Set(path.filter(e=>e.kind==='offpage').map(e=>e.id)));
-  drawSheets($('route-drawings'),D.links,path,outside);
+  const groups=v===''?(r.route_internal_groups||[]):path.filter(e=>e.kind==='internal').map(e=>({sheet:e.sheet,item:e.item,ports:[e.from.port,e.to.port]}));
+  drawSheets($('route-drawings'),D.links,path,outside,groups);
   $('route-path').replaceChildren();
   $('route-path').append(E('p','Green: selected route coverage. Orange dashed: reachable outside destination routes (not necessarily flowing).'));
   for(const e of path)$('route-path').append(E('p',e.kind+' · '+label(e.from)+' → '+label(e.to)+' · '+(e.id||e.item||'')));
