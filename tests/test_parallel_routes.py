@@ -108,3 +108,41 @@ class ParallelTests(unittest.TestCase):
         r=find_route(p,self.start,self.end,"product",m,[{"sequence":"TRANSFER","step":10}])
         self.assertEqual(r["route_count"],1)
         self.assertEqual(r["corridor_cycle_rank"],0)
+
+def checks(m):
+    def refs(*names): return [{"kind":"pipe","sheet":"RING","id":n} for n in names]
+    m["route_checks"]=[{"id":"TRANSFER-ROUTES","name":"Reviewed parallel transfer",
+        "start":endpoint("RING","TA100100","P"),"end":endpoint("RING","TA100200","P"),"medium":"product",
+        "common_edges":refs("FEED","DEST"),"legs":[{"id":"leg1","name":"Leg 1","edges":refs("LEG1-A","LEG1-B")},
+                                                {"id":"leg2","name":"Leg 2","edges":refs("LEG2-A","LEG2-B")}],
+        "cases":[{"id":str(n),"selected_steps":[{"sequence":"TRANSFER","step":n}],"expected_legs":legs}
+                 for n,legs in ((10,["leg1"]),(20,["leg2"]),(30,["leg1","leg2"]),(40,[]))]}]
+    return m
+
+class RouteCheckTests(unittest.TestCase):
+    def test_all_steps_pass(self):
+        from dexpi_engineering.route_checks import run_checks
+        p,m=fixture()
+        r=run_checks(p,checks(m))
+        self.assertEqual(r["counts"],{"pass":4})
+    def test_unintended_second_leg(self):
+        from dexpi_engineering.route_checks import run_checks
+        p,m=fixture()
+        m["sequences"][0]["steps"][1]["activations"][0].update(active=True,state="open")
+        r=run_checks(p,checks(m))
+        self.assertEqual(r["counts"],{"pass":3,"fail":1})
+        self.assertEqual({e["id"] for e in r["results"][1]["unexpected_edges"]},{"LEG1-A","LEG1-B"})
+    def test_missing_leg_and_unknown_state(self):
+        from dexpi_engineering.route_checks import run_checks
+        p,m=fixture()
+        m["sequences"][0]["steps"][0]["activations"][0].update(active=False,state="closed")
+        r=run_checks(p,checks(m))
+        self.assertEqual(r["results"][0]["status"],"fail")
+        m["sequences"][0]["steps"][0]["activations"][0]["state"]=None
+        r=run_checks(p,m)
+        self.assertEqual(r["results"][0]["status"],"indeterminate")
+    def test_no_overlap_and_existing_references(self):
+        from dexpi_engineering.activation import validate_matrix
+        p,m=fixture();checks(m)
+        m["route_checks"][0]["legs"][0]["edges"].append(m["route_checks"][0]["common_edges"][0])
+        with self.assertRaises(ValueError):validate_matrix(p,m)

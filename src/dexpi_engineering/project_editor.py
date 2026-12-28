@@ -3,6 +3,10 @@ import json
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import secrets
+import time
+from . import eventlog
+from .corrections import digest
+from .route_checks import run_checks
 
 from .project import validate, candidates, sheet_index, apply_links, write, PATCH_FORMAT
 from .activation import empty_matrix, validate_matrix
@@ -85,7 +89,10 @@ def make_server(project,matrix,out,port=8766):
             self.reply(200,page,"text/html; charset=utf-8")
         def do_POST(self):
             if not self.host() or not secrets.compare_digest(self.headers.get("X-Review-Token",""),token):
+                eventlog.emit("local_request_refused","WARNING",status_code=403)
                 self.reply(403,{"error":"Invalid session"});return
+            action={p:p[1:] for p in ("/validate-links","/apply-links","/validate-matrix","/save-matrix","/route","/route-checks","/logs")}.get(self.path,"unknown")
+            started=time.perf_counter()
             try:
                 size=int(self.headers.get("Content-Length","0"))
                 if not 0<size<=4*1024*1024 or self.headers.get_content_type()!="application/json":
@@ -98,16 +105,27 @@ def make_server(project,matrix,out,port=8766):
                     result=validate(revised)
                     if self.path=="/apply-links":
                         save(f"project-revision-{revised['revision']}.json",revised)
+                        eventlog.audit("project_revision_saved",action=action,base_sha256=digest(project),result_sha256=digest(revised),revision=revised["revision"],output_written=True)
                 elif self.path in ("/validate-matrix","/save-matrix"):
                     result=validate_matrix(project,data)
                     if self.path=="/save-matrix":
                         save(f"matrix-revision-{project['revision']}.json",data)
+                        eventlog.audit("matrix_saved",action=action,base_sha256=digest(project),result_sha256=digest(data),revision=project["revision"],output_written=True)
                 elif self.path=="/route":
                     result=find_route(project,data["start"],data["end"],data["medium"],data.get("matrix"),data.get("selected"))
+                elif self.path=="/route-checks":
+                    result=run_checks(project,data)
+                elif self.path=="/logs":
+                    result=eventlog.read_events(data.get("kind","technical"),data.get("level"),data.get("limit",200))
                 else:
                     self.reply(404,{"error":"Not found"});return
+                if action!="logs":
+                    counts=result.get("counts",{})
+                    level="WARNING" if result.get("found") is False or counts.get("fail") or counts.get("indeterminate") else "INFO"
+                    eventlog.emit("local_operation_completed",level,action=action,duration_ms=round((time.perf_counter()-started)*1000,3),found=result.get("found"),cases=result.get("cases"),status_code=200)
                 self.reply(200,{"result":result})
             except Exception as exc:
+                eventlog.emit("local_operation_failed","ERROR",action=action,error_type=type(exc).__name__,status_code=400,duration_ms=round((time.perf_counter()-started)*1000,3))
                 self.reply(400,{"error":str(exc)})
     return HTTPServer(("127.0.0.1",port),Handler)
 

@@ -1,7 +1,8 @@
 """CLI commands for multi-sheet projects, matrices and the local MCP server."""
 import json
 from pathlib import Path
-from . import project
+from . import project, eventlog
+from .corrections import digest
 from .activation import empty_matrix, validate_matrix
 from .routes import find_route
 
@@ -32,6 +33,8 @@ def register(sub):
     p.add_argument("--out",type=Path,required=True)
     p=sub.add_parser("matrix-create",help="Create an empty revision-bound activation matrix")
     p.add_argument("project",type=Path);p.add_argument("--out",type=Path,required=True)
+    p=sub.add_parser("matrix-check-routes",help="Run reviewed named-leg route checks for matrix steps")
+    p.add_argument("project",type=Path);p.add_argument("matrix",type=Path)
     p=sub.add_parser("matrix-validate",help="Validate activation rows and state mappings")
     p.add_argument("project",type=Path);p.add_argument("matrix",type=Path)
     p=sub.add_parser("project-route",help="Trace a structural or expected step route between explicit ports")
@@ -54,13 +57,14 @@ def run(args):
     if action=="project-create":
         p=project.create(args.id,[project.read(x) for x in args.contexts])
         project.write(args.out,p)
+        eventlog.audit("project_created",action=action,result_sha256=digest(p),revision=p["revision"],output_written=True)
         print(json.dumps(project.validate(p),indent=2));return 0
     if not action.startswith(("project-","matrix-")) and action not in ("serve-project","mcp"):
         return None
     p=project.read(args.project)
     if action in ("project-add","project-replace"):
         r=project.add_sheet(p,project.read(args.context),replace=action=="project-replace")
-        project.write(args.out,r);data=project.validate(r)
+        project.write(args.out,r);eventlog.audit("project_revision_saved",action=action,base_sha256=digest(p),result_sha256=digest(r),revision=r["revision"],output_written=True);data=project.validate(r)
     elif action=="project-validate":
         data=project.validate(p)
     elif action=="project-candidates":
@@ -75,14 +79,19 @@ def run(args):
         from .revisions import rebind_matrix
         data=rebind_matrix(p,project.read(args.new_project),project.read(args.matrix),args.reason)
         project.write(args.out,data)
+        eventlog.audit("matrix_rebound",action=action,base_sha256=digest(p),result_sha256=digest(data),output_written=True)
         return 0
     elif action=="project-export":
         from .project_export import export_project
         data=export_project(p,args.out)
+        eventlog.audit("project_exported",action=action,base_sha256=digest(p),output_written=True)
     elif action=="project-apply":
-        r=project.apply_links(p,project.read(args.proposal));project.write(args.out,r);data=project.validate(r)
+        r=project.apply_links(p,project.read(args.proposal));project.write(args.out,r);eventlog.audit("project_revision_saved",action=action,base_sha256=digest(p),result_sha256=digest(r),revision=r["revision"],output_written=True);data=project.validate(r)
     elif action=="matrix-create":
-        project.write(args.out,empty_matrix(p));return 0
+        m=empty_matrix(p);project.write(args.out,m);eventlog.audit("matrix_created",action=action,base_sha256=digest(p),result_sha256=digest(m),output_written=True);return 0
+    elif action=="matrix-check-routes":
+        from .route_checks import run_checks
+        data=run_checks(p,project.read(args.matrix))
     elif action=="matrix-validate":
         data=validate_matrix(p,project.read(args.matrix))
     elif action=="project-route":
@@ -101,4 +110,4 @@ def run(args):
     else:
         raise ValueError("Unsupported project command")
     print(json.dumps(data,ensure_ascii=False,indent=2))
-    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("excluded") or data.get("dexpi_validation") or data.get("project_validation",{}).get("findings") or data.get("found") is False or any(k!="match" for k in data.get("counts",{}))) else 0
+    return 2 if isinstance(data,dict) and (data.get("findings") or data.get("excluded") or data.get("dexpi_validation") or data.get("project_validation",{}).get("findings") or data.get("found") is False or any(k not in ("match","pass") for k in data.get("counts",{}))) else 0

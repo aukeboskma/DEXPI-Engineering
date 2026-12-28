@@ -8,6 +8,7 @@ import networkx as nx
 
 from .project import validate, sheet_index, endpoint, node
 from .activation import selections
+from .eventlog import emit, traced
 
 
 def graph(project, medium, states=None):
@@ -49,6 +50,8 @@ def graph(project, medium, states=None):
             permanent=[k for k in ("always","altijd") if k in definitions]
             selected=states.get((sheet,item))
             names=list(permanent)
+            if any(k not in permanent for k in definitions) and any(p["medium"]==medium for p in spec["poorten"]) and not (selected and not selected["conditional"] and selected.get("state") is not None):
+                warnings.append({"code":"unknown_port_state","sheet":sheet,"item":item})
             if selected and not selected["conditional"] and selected.get("state") is not None:
                 names.append(selected["state"])
             groups_graph=nx.Graph()
@@ -192,6 +195,7 @@ def _physical_rows(tokens,records):
     return rows
 
 
+@traced("route_analysis")
 def find_route(project, start, end, medium, matrix=None, selected=None, *, max_routes=32, search_budget=100000):
     """Compute full structural corridor and a bounded list of simple routes.
 
@@ -233,6 +237,7 @@ def find_route(project, start, end, medium, matrix=None, selected=None, *, max_r
     cycle_rank=corridor.number_of_edges()-corridor.number_of_nodes()+1 if found else 0
     reachable_graph=g.subgraph(reachable)
     reachable_cycle_rank=reachable_graph.number_of_edges()-reachable_graph.number_of_nodes()+1
+    emit("route_analyzed","INFO" if found else "WARNING",found=found,routes=len(routes),coverage_complete=True,findings=len(warnings)+len(graph_warnings))
     return {"status":"draft","found":found,"medium":medium,
             "mode":"expected_step_connectivity" if selected else "structural_connectivity",
             "start":start,"end":end,"path":shortest,"routes":routes,
