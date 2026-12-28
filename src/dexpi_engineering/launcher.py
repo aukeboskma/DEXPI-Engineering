@@ -61,7 +61,7 @@ def desktop(smoke=False):
     if smoke:
         root.withdraw()
     root.title("DEXPI Engineering")
-    root.minsize(630, 350)
+    root.minsize(850, 350)
     root.columnconfigure(0, weight=1)
     eventlog.configure()
     frame = ttk.Frame(root, padding=20)
@@ -135,6 +135,15 @@ def desktop(smoke=False):
         except Exception as exc:
             fail(exc)
 
+    def import_dxf():
+        from .import_wizard import show_wizard
+        def ready(path, folder):
+            project.set(str(path))
+            matrix.set("")
+            parent.set(str(folder))
+            state.set("Imported draft selected. Start workspace to review connections.")
+        show_wizard(root, parent.get(), ready)
+
     def load_demo():
         try:
             p, m = demo_paths()
@@ -154,7 +163,7 @@ def desktop(smoke=False):
             state.set("Open the local address below in your browser.")
 
     def controls(running):
-        for widget in fields + [new_button, demo_button]:
+        for widget in fields + [new_button, import_button, demo_button]:
             widget.configure(state="disabled" if running else "normal")
         start_button.configure(state="disabled" if running else "normal")
         open_button.configure(state="normal" if running else "disabled")
@@ -218,12 +227,13 @@ def desktop(smoke=False):
 
     buttons = ttk.Frame(frame)
     buttons.grid(row=5, column=0, columnspan=3, sticky="w", pady=12)
-    new_button = ttk.Button(buttons, text="Create project…", command=create_project)
+    new_button = ttk.Button(buttons, text="Create from JSON…", command=create_project)
+    import_button = ttk.Button(buttons, text="Import DXF folder…", command=import_dxf)
     demo_button = ttk.Button(buttons, text="Load fictional demo", command=load_demo)
     start_button = ttk.Button(buttons, text="Start workspace", command=start)
     open_button = ttk.Button(buttons, text="Open browser", command=open_browser)
     stop_button = ttk.Button(buttons, text="Stop", command=stop)
-    for button in (new_button, demo_button, start_button, open_button, stop_button):
+    for button in (import_button, new_button, demo_button, start_button, open_button, stop_button):
         button.pack(side="left", padx=(0, 5))
     controls(False)
     ttk.Separator(frame).grid(row=6, column=0, columnspan=3, sticky="ew", pady=(5, 10))

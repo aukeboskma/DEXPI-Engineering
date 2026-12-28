@@ -32,7 +32,7 @@ function fillSelects(){
 }
 function overview(links,container='overview',active=null){
   const svg=$(container);svg.replaceChildren();const w=640,h=Math.max(160,Math.ceil(D.sheets.length/3)*110);
-  svg.setAttribute('viewBox','0 0 '+w+' '+h);
+  svg.setAttribute('viewBox','0 0 '+w+' '+h);if(container==='overview'&&D.sheets.length>6)svg.style.height=Math.min(650,h)+'px';
   const positions=new Map(D.sheets.map((s,i)=>[s.id,[105+(i%3)*215,50+Math.floor(i/3)*110]]));
   for(const l of links){const a=positions.get(l.out.sheet),b=positions.get(l.in.sheet);if(!a||!b)continue;svg.append(V('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:active?(active.has(l.id)?'#16845c':'#b0bec9'):(l.proposed?'#d18a28':'#16845c'),'stroke-width':active&&active.has(l.id)?5:3,'stroke-dasharray':l.proposed?'7 4':''}))}
   for(const s of D.sheets){const [x,y]=positions.get(s.id),r=V('rect',{x:x-83,y:y-30,width:166,height:60,rx:6,fill:'#fff',stroke:'#9eb2c2'});svg.append(r);const t=V('text',{x,y:y-3,'text-anchor':'middle','font-size':14,fill:'#203c52'});t.textContent='P&ID '+s.id;svg.append(t);const sub=V('text',{x,y:y+15,'text-anchor':'middle','font-size':10,fill:'#587387'});sub.textContent=s.items.length+' objects · '+s.edges.length+' connections';svg.append(sub)}
@@ -40,15 +40,20 @@ function overview(links,container='overview',active=null){
 function drawSheets(container,links,route=[],outside=[],groups=[],active=[],conflict=false){
   container.replaceChildren();const used=new Set(links.flatMap(l=>[key(l.out),key(l.in)])),highlight=new Set(route.filter(r=>r.kind==='pipe').map(r=>JSON.stringify([r.sheet,r.id]))),chosen=new Set(selected().filter(Boolean).map(key)),side=new Set(outside.filter(r=>r.kind==='pipe').map(r=>JSON.stringify([r.sheet,r.id])));
   for(const s of D.sheets){
+    if(container.id==='drawings'&&$('drawing-filter')?.value&&s.id!==$('drawing-filter').value)continue;
     const card=E('div');card.className='sheet';card.append(E('h3','P&ID '+s.id));const svg=V('svg',{'aria-label':'Drawing '+s.id});card.append(svg);container.append(card);
     const pts=s.edges.flatMap(e=>e.points).concat(s.items.flatMap(o=>o.ports.map(p=>p.xy).filter(p=>Array.isArray(p)&&p.length===2)));
     if(!pts.length)continue;
-    const minX=Math.min(...pts.map(p=>p[0])),maxX=Math.max(...pts.map(p=>p[0])),minY=Math.min(...pts.map(p=>-p[1])),maxY=Math.max(...pts.map(p=>-p[1]));
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,-p[1]);maxY=Math.max(maxY,-p[1])}
     const pad=Math.max(4,Math.max(maxX-minX,maxY-minY)*.08);
     svg.setAttribute('viewBox',[minX-pad,minY-pad,maxX-minX+2*pad,maxY-minY+2*pad].join(' '));
     for(const e of s.edges){if(e.points.length<2)continue;const p=V('polyline',{points:e.points.map(q=>q[0]+','+-q[1]).join(' '),class:'line'+(highlight.has(JSON.stringify([s.id,e.id]))?' highlight':side.has(JSON.stringify([s.id,e.id]))?' outside':'')});
       if(!highlight.has(JSON.stringify([s.id,e.id])))p.style.stroke=colors.get(e.medium)||'#8596a5';else if(conflict)p.style.stroke='#b42336';
-      const t=V('title',{});t.textContent=e.id+' · '+e.medium;p.append(t);svg.append(p)}
+      const t=V('title',{});t.textContent=e.id+' · '+e.medium;p.append(t);svg.append(p);
+      if(container.id==='drawings')for(const [side,pt] of [['from',e.points[0]],['to',e.points.at(-1)]])if(e[side]?.item?.startsWith('OPEN:')){
+        const dot=V('circle',{cx:pt[0],cy:-pt[1],r:Math.max(.5,pad*.10),fill:'#fff',stroke:'#c1263d','stroke-width':2,'vector-effect':'non-scaling-stroke'});
+        const tip=V('title',{});tip.textContent=e.id+' · unresolved '+side;dot.append(tip);svg.append(dot)
+      }}
     for(const o of s.items){
       if(o.bb?.length===4){const [x0,y0,x1,y1]=o.bb;svg.append(V('rect',{x:Math.min(x0,x1),y:-Math.max(y0,y1),width:Math.abs(x1-x0),height:Math.abs(y1-y0),fill:'#dbe9ef','fill-opacity':.4,stroke:'#94aab9','stroke-width':.4}));const t=V('text',{x:(x0+x1)/2,y:-Math.max(y0,y1)-1,'text-anchor':'middle',class:'tag'});t.textContent=o.tag||o.id;svg.append(t)}
       for(const group of groups.filter(g=>g.sheet===s.id&&g.item===o.id)){const xy=o.ports.filter(p=>group.ports.includes(p.port)&&Array.isArray(p.xy)).map(p=>p.xy);if(xy.length>1){const center=[xy.reduce((sum,p)=>sum+p[0],0)/xy.length,xy.reduce((sum,p)=>sum+p[1],0)/xy.length];for(const p of xy)svg.append(V('line',{x1:p[0],y1:-p[1],x2:center[0],y2:-center[1],stroke:'#149b61','stroke-width':3,'vector-effect':'non-scaling-stroke','stroke-dasharray':'3 2'}))}}
@@ -58,6 +63,12 @@ function drawSheets(container,links,route=[],outside=[],groups=[],active=[],conf
     }
   }
 }
+for(const sheet of D.sheets)option($('drawing-filter'),sheet.id,sheet.id);if(D.sheets.length>12)$('drawing-filter').value=D.sheets[0].id;
+$('drawing-filter').onchange=()=>{renderLinks();renderFindings()};
+$('review-sheet').disabled=!D.session;
+$('import-sheet-review').disabled=!D.session;
+$('review-sheet').onclick=()=>{const sheet=$('drawing-filter').value;if(!sheet){status('Select a drawing first.');return}window.open('/sheet-review?sheet='+encodeURIComponent(sheet),'_blank','noopener')};
+$('import-sheet-review').onclick=()=>{if(savedProject||actions.length){status('Save or discard pending link actions, then reopen the project.');return}importKind='sheet';$('file').click()};
 function renderLinks(){
   const links=checkLinks(actions),used=new Set(links.flatMap(l=>[key(l.out),key(l.in)]));
   overview(links);drawSheets($('drawings'),links);
@@ -250,8 +261,13 @@ $('export-logs-csv').onclick=()=>{if(!lastLogs){status('Refresh logs first.');re
 
 for(const m of colors.keys())if(m!=='signal')option($('route-medium'),m,m);$('route-medium').onchange=()=>{routePorts();invalidateRoute()};for(const id of ['route-start','route-end','route-step'])$(id).onchange=invalidateRoute;
 for(const kind of ['links','matrix'])$('import-'+kind).onclick=()=>{importKind=kind;$('file').click()};
-$('file').onchange=async()=>{try{const p=JSON.parse(await $('file').files[0].text());if(importKind==='links'){if(p.format!==D.patch_format||p.schema_version!==1||p.base_sha256!==D.report.sha256||!Array.isArray(p.actions))throw Error('Proposal does not match project revision.');checkLinks(p.actions);actions=p.actions;renderLinks()}else{checkMatrix(p);matrix=p;seqIndex=0;editMatrix()}status('Imported '+importKind+' successfully.')}catch(e){status(e.message)}finally{$('file').value=''}};
+$('file').onchange=async()=>{try{const p=JSON.parse(await $('file').files[0].text());if(importKind==='links'){if(p.format!==D.patch_format||p.schema_version!==1||p.base_sha256!==D.report.sha256||!Array.isArray(p.actions))throw Error('Proposal does not match project revision.');checkLinks(p.actions);actions=p.actions;renderLinks()}else if(importKind==='sheet'){if(savedProject||actions.length)throw Error('Reopen the project before applying a sheet proposal.');if(!window.confirm('Apply this drawing proposal to a fresh project revision? Existing matrices require review.'))return;const r=await request('/apply-sheet-review',p);savedProject=true;$('apply-links').disabled=true;$('import-sheet-review').disabled=true;status('Project revision '+r.revision+' saved. Reopen it before further review.');return}else{checkMatrix(p);matrix=p;seqIndex=0;editMatrix()}status('Imported '+importKind+' successfully.')}catch(e){status(e.message)}finally{$('file').value=''}};
 for(const n of ['links','matrix','route','replay','logs'])$('show-'+n).onclick=()=>{for(const t of ['links','matrix','route','replay','logs']){$(t+'-page').hidden=t!==n;$('show-'+t).classList.toggle('active',t===n)}if(n==='matrix')renderFeedback();if(n==='logs')$('refresh-logs').click();if(n==='route'){renderChecks();routePorts();if(lastRoute)paintRoute();else{overview(D.links,'route-overview',new Set());drawSheets($('route-drawings'),D.links)}}};
 $('title').textContent=D.report.project_id+' · Revision '+D.report.revision+' · Draft only';
-for(const f of D.report.findings){const a=E('div',f.code.replaceAll('_',' ')+' · '+(f.sheet||'')+' '+(f.item||f.edge||f.link||f.tag||''));a.className='finding';$('findings').append(a)}
+function renderFindings(){
+  const box=$('findings'),filter=$('drawing-filter').value;box.replaceChildren();
+  for(const f of D.report.findings){if(filter&&f.sheet&&f.sheet!==filter)continue;const a=E('div',f.code.replaceAll('_',' ')+' · '+(f.sheet||'')+' '+(f.item||f.edge||f.link||f.tag||''));a.className='finding';box.append(a)}
+  for(const s of D.sheets){if(filter&&s.id!==filter)continue;for(const f of s.import_findings||[]){const a=E('div','Import evidence · '+s.id+' · '+f.code.replaceAll('_',' ')+' · '+(f.detail||''));a.className='finding';box.append(a)}}
+}
+renderFindings();
 fillSelects();renderLinks();renderMatrix();routePorts();renderFeedback();renderIsolation();replayPorts();

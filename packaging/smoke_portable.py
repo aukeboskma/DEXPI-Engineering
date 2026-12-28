@@ -62,6 +62,24 @@ def main():
         assert (export / "draft-project.xml").is_file()
         ledger = json.loads((export / "translation-ledger.json").read_text(encoding="utf-8"))
         assert ledger["roundtrip"]["offpage_references_checked"] == 2, ledger["roundtrip"]
+        # Generate fictional DXFs on the build host; exercise the frozen importer.
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_dxf_import import make_drawing
+        from dexpi_engineering.import_wizard import TEMPLATE
+        folder = work / "dxf-folder"
+        folder.mkdir()
+        rules = work / "rules.json"
+        rules.write_text(json.dumps(TEMPLATE), encoding="utf-8")
+        for n in range(42):
+            make_drawing(folder / f"S{n:02d}.DXF", n,
+                         (f"LINE-{n-1}", f"S{n-1:02d}") if n else None,
+                         (f"LINE-{n}", f"S{n+1:02d}") if n < 41 else None)
+        batch = work / "batch"
+        report = run("project-import-dxf", folder, "--rules", rules, "--id",
+                     "Fictional 42", "--out", batch, json_result=True)
+        assert (report["imported"], report["failed"]) == (42, 0), report
+        candidates = run("project-candidates", batch / "project.json", json_result=True)
+        assert len(candidates) == 41, candidates
         asyncio.run(asyncio.wait_for(mcp_smoke(project, matrix, logs), timeout=120))
         # On the Windows build host also instantiate the actual bundled Tk
         # widgets and start/fetch/stop the local workspace, without a browser.
@@ -71,7 +89,7 @@ def main():
                                  env={**os.environ, "PYTHONUTF8": "1", "DEXPI_LOG_DIR": str(logs)})
             if gui.returncode or "PASS: frozen desktop launcher" not in gui.stdout:
                 raise RuntimeError(f"Desktop smoke failed: {gui.returncode}: {gui.stderr}\n{gui.stdout}")
-        print("PASS: frozen CLI, ring coverage, HTML assets, XLSX round-trip, DEXPI round-trip and MCP stdio")
+        print("PASS: frozen CLI, ring coverage, HTML assets, XLSX round-trip, DEXPI round-trip, 42-DXF folder import and MCP stdio")
 
 
 if __name__ == "__main__":

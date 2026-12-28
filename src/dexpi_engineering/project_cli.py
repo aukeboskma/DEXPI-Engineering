@@ -8,6 +8,9 @@ from .routes import find_route
 
 
 def register(sub):
+    p=sub.add_parser("project-import-dxf",help="Import a folder of DXF drawings into a draft project")
+    p.add_argument("folder",type=Path);p.add_argument("--rules",type=Path,required=True)
+    p.add_argument("--id",required=True);p.add_argument("--out",type=Path,required=True)
     p=sub.add_parser("project-create",help="Create a draft from one or more process contexts")
     p.add_argument("--id",required=True)
     p.add_argument("contexts",nargs="+",type=Path)
@@ -68,6 +71,11 @@ def register(sub):
 
 def run(args):
     action=args.action
+    if action=="project-import-dxf":
+        from .dxf_import import import_folder
+        result=import_folder(args.folder,args.rules,args.out,args.id)
+        print(json.dumps({k:v for k,v in result.items() if k not in ("files","project_summary")},indent=2))
+        return 2 if result["failed"] else 0
     if action=="project-create":
         p=project.create(args.id,[project.read(x) for x in args.contexts])
         project.write(args.out,p)

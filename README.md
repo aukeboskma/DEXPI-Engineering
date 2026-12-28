@@ -26,6 +26,60 @@ python3.12 -m venv .venv
 
 Activate the virtual environment or use its executable for the commands below. Installation needs internet access; normal operation is offline.
 
+## Import a DXF folder into one project
+
+In the Windows launcher use **Import DXF folder…**. Select the input folder
+and output parent, enter a project ID, and scan the folder. The scan includes
+top-level `.dxf` files (case-insensitive); subfolders are not scanned. Select
+a representative drawing and click **Drawing details** to inspect actual block
+names, attribute keys and layers. Load or edit recognition rules and explicitly
+confirm them before running the batch. The built-in rules are fictional examples,
+not a universal CAD standard.
+
+- `pipe_layers` assigns a network medium to each recognized pipe layer;
+  `snap_tolerance` is in drawing units.
+- `blocks` maps block names to DEXPI classes and named local port coordinates.
+  Optional `port_media` sets the medium per port; unconnected ports without
+  an explicit medium remain unknown. No equipment internal paths are assumed.
+- For off-page references use `FlowInPipeOffPageConnector` or
+  `FlowOutPipeOffPageConnector`, exactly one port, a `code_attribute` and an
+  optional `drawing_attribute` containing the target sheet ID (DXF filename stem).
+  The import does not infer connector direction from arrows or matching text.
+
+**Import folder** runs in the background. Each file has an independent outcome
+and a local progress checkpoint. A corrupt file does not discard other results.
+The output contains the rules used, per-file extraction and context JSON,
+standalone drawing-review HTML, `import-report.json` and a combined
+`project.json` when at least one drawing was imported. Failed or unrecognized
+files are reported; explicitly confirm before opening a partial project.
+Re-run with corrected rules in a fresh output directory to retry; existing
+outputs and original DXFs are never overwritten.
+
+Select **Open project**, then **Start workspace**. The project connection tab
+offers a sheet selector, red unresolved pipe ends, historical import findings and
+compatible off-page candidates. Review and propose cross-sheet links explicitly.
+For within-sheet corrections choose a drawing and **Review open ends**; export
+the revision-bound proposal from the single-drawing editor, then use
+**Apply sheet proposal…** in the project workspace. Strict native DEXPI validation
+must pass before a new project revision is saved. Reopen that revision; disconnect
+affected cross-sheet links before replacing a linked sheet. Existing activation
+matrices must be reviewed against the new project revision.
+
+The drawing view shows a reconstructed schematic of recognized geometry, not
+a full CAD rendering. Ambiguous intersections, unsupported drawing entities and
+missing recognition rules remain findings. Inspect real drawings before using any
+routes. The 42-sheet fictional regression fixture checks batch and connector
+behavior, not performance or recognition accuracy on actual plant drawings.
+
+CLI equivalent:
+
+```powershell
+.\DEXPI-Engineering.exe project-import-dxf "C:\Drawings" --rules rules.json --id "Plant draft" --out "C:\Reviews\import-001"
+```
+
+Exit code 2 reports failed drawings in the batch; inspect the import report.
+All files remain local.
+
 ## 1. Extract from DXF
 
 ```bash

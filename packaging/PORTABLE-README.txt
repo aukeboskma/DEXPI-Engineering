@@ -2,7 +2,7 @@ DEXPI Engineering — Windows portable development build
 
 1. Extract the entire ZIP into a local folder (do not run directly inside ZIP).
 2. Open DEXPI-Engineering.exe.
-3. Choose an existing project JSON and optional activation matrix JSON,
+3. Use Import DXF folder to create a draft project, or choose an existing project JSON and optional activation matrix JSON,
    or click Load fictional demo. Choose an existing local output folder.
 4. Click Start workspace. The default browser opens a local engineering page.
 5. Keep the launcher open. Save/export reviews before stopping or closing.

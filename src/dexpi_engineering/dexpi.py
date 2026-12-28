@@ -10,6 +10,8 @@ def export_inventory(result, target):
     """
     if result["summary"]["blocking_findings"] or not result["objects"]:
         raise ValueError("DEXPI inventory refused: blocking findings or no recognized objects")
+    if any(o["category"] == "connector" for o in result["objects"]):
+        raise ValueError("Off-page connectors require project topology export; inventory-only export is not supported")
     from pydexpi.pydexpi_classes import pydexpi_classes as c
     from pydexpi.loaders.xml_serializer import DexpiXmlSerializer
     from pydexpi.loaders.public import load_xml_with_report
