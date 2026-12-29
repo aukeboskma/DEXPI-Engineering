@@ -44,7 +44,9 @@ def pid(item: str, naam: str) -> str:
 
 
 def _kaal(t, r):
-    """rij zonder afgeleide stroomrichting: die wordt steeds opnieuw berekend en telt niet als wijziging"""
+    """rij zonder afgeleide stroomrichting en afgeleid medium: die worden steeds opnieuw berekend en tellen niet als wijziging"""
+    if t == "conns" and r and r.get("mlaag"):
+        r = {**r, "medium": r["mlaag"]}
     if t == "conns" and r and r.get("dirbron") in ("", "afgeleid", "aanname"):
         return {**r, "dir": 0, "dirbron": ""}
     return r

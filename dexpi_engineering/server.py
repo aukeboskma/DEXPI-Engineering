@@ -90,7 +90,7 @@ class App:
 
         def doe():
             with p.slot:
-                if p.db and herstel.richtingen(p):
+                if p.db and herstel.afleiden(p):
                     p.versie += 1
         self._richt = threading.Timer(.6, doe)
         self._richt.daemon = True
@@ -176,7 +176,7 @@ def maak(app: App, mcp=None, sleutel: str | None = None) -> Starlette:
         return r
 
     def soorten(req, b):
-        return {"types": {k: {"cat": v[0], "naam": v[2], "poorten": v[3]} for k, v in S.TYPES.items()}, "media": S.MEDIA, "einden": bewerken.EINDSOORT, "intern": S.INTERN}
+        return {"types": {k: {"cat": v[0], "naam": v[2], "poorten": v[3]} for k, v in S.TYPES.items()}, "media": S.MEDIA, "kleur": S.KLEUR, "einden": bewerken.EINDSOORT, "intern": S.INTERN}
 
     def project(req, b):
         app.open(b.get("naam", ""), bool(b.get("nieuw")))

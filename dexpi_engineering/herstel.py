@@ -5,6 +5,7 @@ Volgorde: van zeker naar minder zeker. Elke reparatie is een gewone wijziging (w
 from __future__ import annotations
 
 import collections
+import heapq
 import math
 import re
 
@@ -688,6 +689,103 @@ def koppel_tekeningen(p: Project):
                 if vrij(a) and a["s"] == c["dwg"] and _circuits(a["cip"]) & w:
                     koppel(a, c, "middel", f"Zelfde CIP-circuit {', '.join(sorted(_circuits(a['cip']) & w))}.", beide=False)
     return n
+
+
+# ---------------------------------------------------------------- medium op de servicelaag
+def mediumzaden(p: Project, sheet: str, texts: list) -> tuple[list, list]:
+    """teksten die zeggen wat er in een leiding ([x, y, medium]) of tank ([id, medium]) zit"""
+    lijn, tank = [], []
+    vaten = [i for i in p.items.values() if i["type"] in ("tank", "vat")]
+    for t in texts:
+        k = S.stof(t["text"])[0] if len(t["text"]) < 45 and t["laag"] not in ("Verwijzing", "Annotation") else None
+        if not k:
+            continue
+        x0, y0, x1, y1 = t["bb"]
+        v = [i for i in vaten if i["bb"][0] <= x0 and i["bb"][1] <= y0 and i["bb"][2] >= x1 and i["bb"][3] >= y1]
+        if v:
+            tank.append([v[0]["id"], k])
+            continue
+        vak, best = box(x0, y0, x1, y1), None
+        for _, c in p.bij(sheet, (x0 + x1) / 2, (y0 + y1) / 2, math.hypot(x1 - x0, y1 - y0) / 2 + 5):
+            if c["medium"] != "signaal" and c["geom"]:
+                l = LineString(c["geom"])
+                if (d := l.distance(vak)) < 5 and (best is None or d < best[0]):
+                    q = l.interpolate(l.project(vak.centroid))
+                    best = (d, c, q)
+        if best and best[1].get("mlaag"):
+            lijn.append([round(best[2].x, 2), round(best[2].y, 2), k])
+    return lijn, tank
+
+
+def media(p: Project) -> int:
+    """Op de servicelaag staan allerlei hulpstromen door elkaar. Wat erin zit volgt uit vlaggen, teksten, tanks, aansluitende
+    leidingen en wat met de hand gezet is; het dichtstbijzijnde bewijs telt. Zonder bewijs blijft het onbekend."""
+    dienst = set(S.MEDIA) - {"product", "cip", "signaal", "overig", "service"}
+    af, vrij = [], {i for i, c in p.conns.items() if c.get("mlaag")}
+    for ci in vrij:
+        c = p.conns[ci]
+        for e in "ab":
+            it = p.items[c[e]]
+            if it["type"] == "verwijzing" and (k := S.stof((it.get("ref") or {}).get("naam")))[0]:
+                af.append((k[1], ci, k[0]))
+            elif it["type"] == "ontluchting":
+                af.append((3, ci, "ontluchting"))
+    for s, kop in p.sheets.items():
+        for x, y, k in kop.get("zaden") or ():
+            if l := [c["id"] for _, c in p.bij(s, x, y, .5) if c["id"] in vrij]:
+                af.append((1 if k != "water" else 8, l[0], k))
+        for i, k in kop.get("zaden_tank") or ():
+            af += [(3 if k != "water" else 8, c, k) for c in p.aan.get(i, ()) if c in vrij]
+        if (k := S.stof(kop["titel"])[0]) and k not in ("dosering", "chemie", "afvalwater"):
+            af += [(30, ci, k) for i in p.per_sheet[s] for ci in p.aan[i] if ci in vrij and p.conns[ci]["sheet"] == s]
+    # waar leidingen in elkaar overlopen: (kosten, leidingen)
+    buur = collections.defaultdict(list)
+    for i, it in p.items.items():
+        if not (l := p.aan[i]) or it["type"] in ("tank", "vat"):
+            continue
+        if it["type"] in ("knoop", "verwijzing"):
+            groepen = [(1, list(l))]
+        else:
+            per = collections.defaultdict(list)
+            for c in l:
+                for e in "ab":
+                    if p.conns[c][e] == i:
+                        per[p.conns[c][e + "p"]].append(c)
+            groepen = [(6, [c for q in g for c in per.get(q, ())]) for st, gg in (it.get("standen") or {}).items()
+                       if not st.startswith("lichten") and not (it["type"] == "mixproof" and st.startswith("open")) for g in gg]
+        for kost, g in groepen:
+            for c in g:
+                if p.conns[c]["medium"] != "signaal":
+                    buur[c] += [(kost, d) for d in g if d != c and d in vrij]
+    for ci, c in p.conns.items():
+        if ci not in vrij and (c["medium"] in dienst or c.get("mbron") == "hand"):
+            af += [(kost, d, c["medium"]) for kost, d in buur[ci]]
+    heapq.heapify(af)
+    uit = {}
+    while af:
+        d, ci, k = heapq.heappop(af)
+        if ci in uit:
+            continue
+        uit[ci] = k
+        for kost, b in buur[ci]:
+            if b not in uit:
+                heapq.heappush(af, (d + kost, b, k))
+    n = 0
+    for ci in vrij:
+        c = p.conns[ci]
+        if c["medium"] != (m := uit.get(ci, "service")):
+            c["medium"] = m
+            n += 1
+            if p.db:
+                p.db.execute("UPDATE conns SET medium=?, json=? WHERE id=?", (m, p._rij("conns", ci, c)[-1], ci))
+    if p.db:
+        p.db.commit()
+    return n
+
+
+def afleiden(p: Project) -> int:
+    """alles wat uit de tekening volgt opnieuw uitrekenen: medium en stroomrichting"""
+    return media(p) + richtingen(p)
 
 
 # ---------------------------------------------------------------- stroomrichting

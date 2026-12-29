@@ -36,7 +36,12 @@ def _leiding(p: Project, a, ap, b, bp, medium, geom, bron, **extra) -> str:
     sa, sb = p.items[a]["sheet"], p.items[b]["sheet"]
     sheet = sa if sa == sb else ""
     geom = [[round(x, 2), round(y, 2)] for x, y in geom] if sheet else []
-    i = f"{sheet or 'X'}:C" + hashlib.md5(repr((a, ap, b, bp, medium, geom)).encode()).hexdigest()[:10]
+    if medium == "service":  # wat erin zit wordt afgeleid, zie herstel.media
+        extra.setdefault("mlaag", medium)
+    i = f"{sheet or 'X'}:C" + hashlib.md5(repr((a, ap, b, bp, S.laagsleutel(extra.get("mlaag") or medium), geom)).encode()).hexdigest()[:10]
+    # een verplaatste leiding houdt zijn id: die mag hier niet overschreven worden
+    while (o := p.conns.get(i)) and (o["a"], o["ap"], o["b"], o["bp"]) != (a, ap or "", b, bp or ""):
+        i += "n"
     p.zet("conns", {"id": i, "sheet": sheet, "a": a, "ap": ap or "", "b": b, "bp": bp or "", "medium": medium, "dir": 0, "dirbron": "", "geom": geom, "bron": bron, **extra})
     return i
 
@@ -62,7 +67,7 @@ def _splits(p: Project, cid: str, x: float, y: float) -> str:
         if math.dist(q, (px, py)) < 0.3 and p.items[c[e]]["type"] in NODE:
             return c[e]
     k = _node(p, c["sheet"], px, py)
-    ex = {f: c[f] for f in ("dn", "lijnnr") if c.get(f)}
+    ex = {f: c[f] for f in ("dn", "lijnnr", "mlaag", "mbron") if c.get(f)}
     p.weg("conns", cid)
     q = [round(px, 2), round(py, 2)]
     ga, gb = g[: n + 1] + [q], [q] + g[n + 1:]
@@ -145,7 +150,7 @@ def _poort(p: Project, i: str, x: float, y: float, medium: str | None, naam: str
 
 
 def _medium_van(p: Project, i: str) -> str | None:
-    return next((p.conns[c]["medium"] for c in p.aan[i]), None)
+    return next((p.conns[c].get("mlaag") or p.conns[c]["medium"] for c in p.aan[i]), None)
 
 
 def _punt(p: Project, e: dict, ander: dict | None = None):
@@ -632,7 +637,7 @@ def op_leiding(p, leiding, medium=None, richting=None, dn=None, lijnnr=None):
     for c, r in st.items():
         v = {}
         if medium:
-            v["medium"] = medium
+            v.update(medium=medium, mlaag=medium if medium == "service" else None, mbron="hand" if medium != "service" else None)
         if richting is not None:
             v.update(dir=richting * r if abs(richting) == 1 else richting, dirbron="hand" if richting else "")
         if dn is not None:

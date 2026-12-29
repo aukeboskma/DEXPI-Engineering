@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KLEUR = {product:'#2e7d32',cip:'#e08a00',water:'#1976d2',ijswater:'#0097a7',heetwater:'#c62828',accuwater:'#7b61c4',stoom:'#d81b60',lucht:'#607d8b',signaal:'#7cb342',overig:'#444'};
+let KLEUR = {};  // medium -> kleur, komt van het programma
 const REP = {onderbreking:'Onderbreking gedicht',hoek:'Hoek dichtgemaakt',t_stuk:'T-stuk aangesloten',onderdeel:'Aangesloten op onderdeel',medium:'Op leiding met ander medium',apparaat:'Apparaat herkend',tekst:'Einde benoemd',dop:'Einde is een dop',monster:'Monsternamepunt aangesloten',sensor:'Sensor gekoppeld',afvoer:'Op afvoer aangesloten',lek:'Lekleiding',stuur:'Stuurleiding',dubbel:'Dubbel stukje weg',legenda:'Los lijntje weg',tekening:'Tekeningen gekoppeld'};
 let ST = null, SO = null, T = null, tek = {}, stap = null, tab = 'einden', lijst = [], keuze = null, stand = 'kies', zekerOok = false, tekNr = null, versie = '', achter = false;
 
@@ -140,6 +140,7 @@ async function laadTekening(s, zelfde) {
   if (!zelfde || !tek[s + ST.project.naam]) { tek = {[s + ST.project.naam]: a}; achterGrond(a); }
   tekNr = s;
   T = {kop:m.kop, items:new Map(m.items.map(i => [i.id, i])), ports:new Map(), conns:new Map(m.conns.map(c => [c.id, c])), aan:new Map(), naar:m.naar, nieuw:new Map(m.nieuw.map(c => [c.id, c]))};
+  const med = new Set(m.conns.map(c => c.medium)); $('#lmedia').innerHTML = Object.entries(SO.media).filter(([k]) => med.has(k)).map(([k, v]) => `<div><i style="background:${KLEUR[k]}"></i>${esc(v)}</div>`).join('');
   for (const p of m.ports) { if (!T.ports.has(p.item)) T.ports.set(p.item, []); T.ports.get(p.item).push(p); }
   for (const l of T.ports.values()) l.sort((a, b) => a.naam < b.naam ? -1 : 1);
   for (const c of m.conns) for (const i of [c.a, c.b]) { if (!T.aan.has(i)) T.aan.set(i, []); T.aan.get(i).push(c.id); }
@@ -374,7 +375,7 @@ const pLog = prob(async P => {
 function pLeiding(P, c) {
   const st = streng(c.id), n = i => { const it = T.items.get(i); return it ? esc(label(it)) : 'andere tekening'; };
   P.innerHTML = `${terug()}<h2>Leiding</h2><table><tr><th>Van (a)<td>${it(c.a, c.ap)}<td><button data-v="a">Verplaats</button><tr><th>Naar (b)<td>${it(c.b, c.bp)}<td><button data-v="b">Verplaats</button></table>
-  <label class="veld">Medium<select id="f-med">${Object.entries(SO.media).map(([k, v]) => `<option value="${k}" ${k === c.medium ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+  <label class="veld">Medium ${c.mlaag ? (c.medium === 'service' ? '' : '(afgeleid uit vlaggen en teksten)') : c.mbron === 'hand' ? '(met de hand gezet)' : ''}<select id="f-med">${Object.entries(SO.media).map(([k, v]) => `<option value="${k}" ${k === c.medium ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>${c.mlaag ? '<p class="klein zacht">Klopt het niet? Kies het goede medium. Aansluitende hulpleidingen zonder eigen vlag nemen het over.</p>' : ''}
   <h3>Stroomrichting ${c.dirbron === 'afgeleid' ? '(uitgerekend)' : c.dirbron === 'aanname' ? '(aanname)' : c.dirbron === 'pijl' ? '(pijl op tekening)' : c.dirbron === 'hand' ? '(door jou gezet)' : ''}</h3><div class="knoppen">${[[1, 'a → b'], [-1, 'b → a'], [2, 'Beide'], [0, 'Onbekend']].map(([v, t]) => `<button data-d="${v}" class="${c.dir === v ? 'hoofd' : ''}">${t}</button>`).join('')}</div>
   <div style="display:flex;gap:8px"><label class="veld" style="flex:1">Diameter<input id="f-dn" value="${esc(c.dn)}" placeholder="bijv. DN65"></label><label class="veld" style="flex:1">Leidingnummer<input id="f-nr" value="${esc(c.lijnnr)}" placeholder="bijv. PL100101"></label></div>
   <p class="klein zacht">Dit geldt voor de hele gele lijn${st.size > 1 ? `, ${st.size} stukken,` : ''} tot het volgende onderdeel of T-stuk.</p>
@@ -504,8 +505,8 @@ document.addEventListener('keydown', e => {
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => e.preventDefault());
 
 prob(async () => {
-  SO = await api('soorten'); await status();
+  SO = await api('soorten'); KLEUR = SO.kleur; await status();
   $('#nieuwtype').innerHTML = Object.entries(SO.types).filter(([k]) => k !== 'onbekend').map(([k, v]) => `<option value="${k}">${esc(v.naam)}</option>`).join('');
-  $('#legenda').innerHTML = '<details><summary>Kleuren</summary><div><i class="rond"></i> open einde</div>' + Object.entries(SO.media).filter(([k]) => k !== 'overig').map(([k, v]) => `<div><i style="background:${KLEUR[k]}"></i>${esc(v)}</div>`).join('') + '<div><i style="background:#8e24aa"></i>sensor meet hier</div></details>';
+  $('#legenda').innerHTML = '<details><summary>Kleuren</summary><div><i class="rond"></i> open einde</div>' + '<div id="lmedia"></div>' + '<div><i style="background:#8e24aa"></i>sensor meet hier</div></details>';
   zetStand('kies'); naarStap(ST.project?.tekeningen.length ? 'nakijken' : 'inladen'); luister();
 })();
