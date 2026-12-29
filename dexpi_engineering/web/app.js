@@ -117,9 +117,9 @@ async function paginaExport() {
     const u = $('#expuit'); $('#expo').disabled = true; u.innerHTML = '<p>Bezig met exporteren en controleren…</p><progress></progress>';
     try {
       const r = await api('export', {});
-      const N = {'fabriek.dexpi.xml':'DEXPI-bestand','model.json':'Volledig model met poorten en standen','onderdelen.csv':'Onderdelenlijst (Excel)','leidingen.csv':'Leidingen, van en naar (Excel)','open_einden.csv':'Open einden (Excel)','wijzigingen.csv':'Alles wat veranderd is (Excel)','dexpi_controle.md':'Verslag van de DEXPI-controle'};
+      const N = {'fabriek.dexpi.xml':'DEXPI-bestand','model.json':'Volledig model met poorten en standen','onderdelen.csv':'Onderdelenlijst (Excel)','sensoren.csv':'Sensoren en waar ze meten (Excel)','leidingen.csv':'Leidingen, van en naar (Excel)','open_einden.csv':'Open einden (Excel)','wijzigingen.csv':'Alles wat veranderd is (Excel)','dexpi_controle.md':'Verslag van de DEXPI-controle'};
       u.innerHTML = `<h2 style="margin-top:22px">${r.goed ? '<span style="color:var(--groen)">✓ DEXPI-bestand is geldig</span>' : '<span style="color:var(--rood)">DEXPI-bestand is niet gemaakt</span>'}</h2>${r.goed ? `<p>${r.objecten.toLocaleString('nl')} objecten, ${r.koppelingen} koppelingen tussen tekeningen.</p>` : `<pre>${esc(r.fouten.join('\n'))}</pre>`}
-      <table>${r.bestanden.map(b => `<tr><td><a href="/api/download/${encodeURIComponent(b)}">${esc(b)}</a><td>${N[b] || ''}`).join('')}</table><p class="klein zacht">Opgeslagen in ${esc(r.map)}</p>`;
+      <table>${r.bestanden.map(b => `<tr><td><a href="/api/download/${encodeURIComponent(b)}">${esc(b)}</a><td>${N[b] || ''}`).join('')}</table><p class="klein zacht">Opgeslagen in ${esc(r.map)}</p>${r.goed ? '<p class="klein zacht">Voor Skipper: kies daar <b>DEXPI importeren</b> en neem fabriek.dexpi.xml.</p>' : ''}`;
     } catch (e) { u.innerHTML = ''; throw e; } finally { $('#expo').disabled = false; }
   });
 }

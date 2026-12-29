@@ -44,6 +44,7 @@ _SIGNAL = {
     "electrical": "ElectricalSignalConveying", "pneumatic": "PneumaticSignalConveying",
     "hydraulic": "HydraulicSignalConveying", "capillary": "CapillarySignalConveying",
 }
+_PORTS = {2: "TwoPortValve", 3: "ThreePortValve", 4: "FourPortValve"}
 _FAIL = {"FO": "FailOpen", "FC": "FailClose", "FL": "FailRetainPosition"}
 
 
@@ -167,6 +168,9 @@ class Mapper:
                     o.set("PipingComponentName", n.tag or n.name)
                 elif n.tag:
                     self.warn("component_tag_not_exported", f"{n.tag} ({simple} heeft geen PipingComponentName)")
+                ports = _PORTS.get(n.attributes.get("number_of_ports"))
+                if ports and self.mm.is_a(self.type_of(o), "Plant/Piping.OperatedValve"):
+                    o.set("NumberOfPorts", EnumValue(f"Plant/Enumerations.NumberOfPortsClassification.{ports}"))
                 self.objs[n.id] = o
                 self.node_outcomes[n.id] = TRANSFORMED if simple == UNCLASSIFIED_COMPONENT else MAPPED
                 if simple == UNCLASSIFIED_COMPONENT:

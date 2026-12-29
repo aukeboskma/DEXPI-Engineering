@@ -47,6 +47,13 @@ def strengen(p: Project, sheet: str) -> list[dict]:
     return uit
 
 
+def poorttal(p: Project, i: str) -> int:
+    """aantal aansluitingen voor het proces; stuursignaal, lucht en lek tellen niet mee"""
+    if p.items[i]["type"] == "mixproof":
+        return 4
+    return sum(q["naam"] not in S.HULPPOORT and q.get("medium") != "signaal" for q in p.poortlijst(i))
+
+
 def _pagina(p: Project, s: str, n: int, koppel: dict) -> dict:
     kop = p.sheets[s]
     x0, y0, x1, y1 = kop["extent"]
@@ -99,6 +106,8 @@ def _pagina(p: Project, s: str, n: int, koppel: dict) -> dict:
             e = {"id": nm[i], "kind": kind, "bbox": nb(it["bb"]), "confidence": .9 if it.get("tag") else .8,
                  "attributes": {"cad_block": it.get("blok") or "", "soort": S.naam(t), "poorten": ",".join(q["naam"] for q in p.poortlijst(i)),
                                 "standen": "; ".join(f"{a}: " + (" + ".join("=".join(g) for g in gs) or "geen doorgang") for a, gs in (it.get("standen") or {}).items())}}
+            if cat == "klep" and (np := poorttal(p, i)) in (2, 3, 4):
+                e["attributes"]["number_of_ports"] = np
             if it.get("tag"):
                 e["tag"] = it["tag"]
             e["notes" if kind in ZONDER_NAAM else "name"] = it.get("opm") or S.naam(t)
