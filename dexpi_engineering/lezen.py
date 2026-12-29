@@ -647,11 +647,6 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
         per[p["item"]].append(p)
     for i, it in items.items():
         it["standen"] = S.standen(it["type"], per[i], door.get(i), it["blok"])
-        if it["type"] == "instrument":
-            c = [(it["bb"][0] + it["bb"][2]) / 2, (it["bb"][1] + it["bb"][3]) / 2] * 2
-            dichtst = sorted((bbafst(o["bb"], c), o["id"]) for o in items.values() if o["type"] in ("meethuis", "monsterpunt", "tank", "vat"))
-            if dichtst and dichtst[0][0] < 14:
-                it["meet"] = dichtst[0][1]
         if it["type"] == "roerwerk":
             tk = sorted((bbafst(o["bb"], it["bb"]), o["id"]) for o in items.values() if o["type"] in ("tank", "vat"))
             if tk and tk[0][0] < 40:

@@ -71,6 +71,31 @@ def poortnaam(type_: str, zijde: str, medium: str | None) -> str:
     return zijde
 
 
+SENSOR_LETTER = {"L": "niveau", "T": "temperatuur", "P": "druk", "F": "stroming", "Q": "kwaliteit", "C": "geleidbaarheid", "S": "toerental", "B": "stand", "Z": "stand", "G": "stand", "D": "dichtheid", "A": "analyse"}
+
+
+def sensornaam(tag: str | None, functies=None) -> str:
+    """LSHH128105 -> 'Niveauschakelaar hoog-hoog'"""
+    f = voorvoegsel(tag or "") or next((x for x in functies or [] if x), "")
+    if not f:
+        return "Sensor"
+    if f == "SC":
+        return "Toerenregeling"
+    if f == "BS":
+        return "Standmelder"
+    if f == "BZ":
+        return "Standbeveiliging"
+    if f == "MN":
+        return "Monstername"
+    k = f.lstrip("md")
+    wat = {"m": "massastroom", "M": "massastroom", "d": "drukverschil"}.get(f[0]) or SENSOR_LETTER.get(k[:1], "")
+    if not wat:
+        return f"Sensor {f}"
+    r = f[2:] if f[0] in "mMd" else f[1:]
+    soort = "schakelaar" if r.startswith("S") else "meting"
+    return f"{wat}{soort}".capitalize() + {"HH": " hoog-hoog", "H": " hoog", "LL": " laag-laag", "L": " laag", "M": " midden"}.get(r[1:] if soort == "schakelaar" else "", "")
+
+
 def cat(t: str) -> str:
     return TYPES[t][0] if t in TYPES else t
 
@@ -136,7 +161,7 @@ _b("vat", "OST", "Interseptor", "Interseptor 2", "BTD", "Expijp")
 _b("apparaat", "HC", "hc", "FA0020", "DIN 13-30 - Compressor - general")
 _b("lekbak", "drip tray", "Lekdetectie bak")
 _b("tankwagen", "FO0024")
-_b("roerwerk", "GENAGI")
+_b("roerwerk", "A$C6BF34835", "GENAGI")
 _b("centrifuge", "bactu1", "bactofug")
 _b("lekpunt", "OnPage Connector")
 _b("verwijzing", "FO0036", "FO0037")

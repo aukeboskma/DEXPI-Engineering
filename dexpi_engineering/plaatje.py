@@ -42,6 +42,17 @@ def png(p: Project, sheet: str, bb=None, breed: int = 1400) -> bytes:
     for c in p.conns.values():
         if c["sheet"] == sheet and c["geom"]:
             d.line([P(q) for q in c["geom"]], fill=KLEUR.get(c["medium"], "#000"), width=max(2, min(5, int(k * .5))))
+    for i in p.per_sheet[sheet]:  # sensor naar meetpunt
+        it = p.items[i]
+        if it["type"] == "instrument" and (it.get("meet") or it.get("meet_xy")):
+            a = [(it["bb"][0] + it["bb"][2]) / 2, (it["bb"][1] + it["bb"][3]) / 2]
+            if it.get("meet"):
+                v = S.vak(p.items[it["meet"]])
+                b = [min(max(a[0], v[0]), v[2]), min(max(a[1], v[1]), v[3])]
+            else:
+                b = it["meet_xy"]
+            d.line([P(a), P(b)], fill="#8e24aa", width=2)
+            d.ellipse([P(b)[0] - 3, P(b)[1] - 3, P(b)[0] + 3, P(b)[1] + 3], fill="#8e24aa")
     f = {}
     for x, y, hh, r, t in T.get("teksten", []):
         n = max(7, int(hh * k * 1.25))

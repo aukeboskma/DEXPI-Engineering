@@ -119,6 +119,8 @@ def controle(p: Project, sheet: str | None = None) -> list[dict]:
                 zet(i, "Regelklep zonder stuursignaal", "Er komt geen signaal op de bolle kop aan.")
             if not i.get("tag") and i["type"] in ("mixproof", "omschakel", "zitting", "vlinder", "regelklep") and n:
                 zet(i, "Klep zonder tag", S.naam(i["type"]))
+        if i["type"] == "instrument" and not i.get("meet") and not i.get("meet_xy") and not p.aan[i["id"]]:
+            zet(i, "Sensor niet gekoppeld", f"{S.sensornaam(i.get('tag'), i.get('functies'))}. Wijs aan waar hij meet.")
         if i.get("tag") and len(dub.get(i["tag"], ())) > 1 and i["type"] in S.TYPES:
             zet(i, "Dubbele tag", f"{i['tag']} staat ook op " + ", ".join(o["sheet"] for o in dub[i["tag"]] if o["id"] != i["id"]))
         if i["type"] == "verwijzing" and not any(not p.conns[c]["geom"] for c in p.aan[i["id"]]):
@@ -126,6 +128,12 @@ def controle(p: Project, sheet: str | None = None) -> list[dict]:
             if t and t in p.sheets and t != i["sheet"]:
                 zet(i, "Verwijzing niet gekoppeld", f"Verwijst naar {t}, maar daar is geen passende vlag gevonden.")
     return sorted(r, key=lambda e: (e["soort"], e["sheet"], e["label"]))
+
+
+def sensoren(p: Project, item: str) -> list[dict]:
+    """sensoren die aan dit onderdeel meten"""
+    s = p.items[item]["sheet"]
+    return [{"item": i["id"], "naam": p.label(i["id"]), "wat": S.sensornaam(i.get("tag"), i.get("functies"))} for i in sorted((p.items[j] for j in p.per_sheet[s]), key=lambda i: (i.get("tag") or "~", i["id"])) if i.get("meet") == item]
 
 
 def ontbrekend(p: Project) -> dict[str, int]:

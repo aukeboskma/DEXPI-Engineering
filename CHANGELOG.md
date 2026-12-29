@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 1.1.0 (29-12-2026)
+
+- Sensoren (niveau, temperatuur, druk, stroming, standmelders, toerental) worden zichtbaar gekoppeld aan de tank, klep, pomp of leiding waar ze meten. Paarse lijn in de tekening, lijst bij het onderdeel.
+- Koppelen, anders koppelen en loskoppelen in de editor en door de AI.
+- Nieuwe controle: sensor niet gekoppeld. Nieuwe lijst bij export: sensoren.csv. De koppeling staat ook in DEXPI.
+- Roerwerken op grote tanks worden herkend.
+
 ## 1.0.2 (29-12-2026)
 
 - Tanks: het dakje van kleine schuine lijntjes boven op een tank is geen leiding meer. De CIP-aansluiting bovenop heet nu poort CIP.

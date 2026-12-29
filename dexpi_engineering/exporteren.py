@@ -42,7 +42,7 @@ def strengen(p: Project, sheet: str) -> list[dict]:
         dirs = {p.conns[n]["dir"] * s if abs(p.conns[n]["dir"]) == 1 else p.conns[n]["dir"] for n, s in keten} - {0}
         d = dirs.pop() if len(dirs) == 1 else 0
         br = {p.conns[n]["dirbron"] for n, _ in keten}
-        uit.append({"id": start, "van": kop["a"], "naar": kop["b"], "medium": c["medium"], "richting": d, "getekend": bool(br & {"pijl", "hand", "verwijzing"}),
+        uit.append({"id": start, "stukken": [n for n, _ in keten], "van": kop["a"], "naar": kop["b"], "medium": c["medium"], "richting": d, "getekend": bool(br & {"pijl", "hand", "verwijzing"}),
                     "dn": next((p.conns[n]["dn"] for n, _ in keten if p.conns[n].get("dn")), None), "lijnnr": next((p.conns[n]["lijnnr"] for n, _ in keten if p.conns[n].get("lijnnr")), None)})
     return uit
 
@@ -54,7 +54,7 @@ def _pagina(p: Project, s: str, n: int, koppel: dict) -> dict:
     nb = lambda b: [f((b[0] - x0) / ((x1 - x0) or 1)), f((b[1] - y0) / ((y1 - y0) or 1)), f((b[2] - x0) / ((x1 - x0) or 1)), f((b[3] - y0) / ((y1 - y0) or 1))]
     E = {"schema_version": "1.0", "page": n, "sheet": {"drawing_number": s, "title": kop["titel"], "revision": str(kop["rev"]), "drawing_type": "pid", "issue_status": "as-built (DXF)"},
          "equipment": [], "components": [], "instruments": [], "lines": [], "signals": [], "off_page_connectors": [], "boundaries": [], "unreadable": []}
-    nm, inst, k = {}, set(), 0
+    nm, inst, k, meet, mlijn = {}, set(), 0, [], collections.defaultdict(list)
     gebruikt = collections.Counter(i["tag"] for i in (p.items[j] for j in p.per_sheet[s]) if i.get("tag"))
     for i in sorted(p.per_sheet[s]):
         it, t = p.items[i], p.items[i]["type"]
@@ -91,6 +91,7 @@ def _pagina(p: Project, s: str, n: int, koppel: dict) -> dict:
                 e["tag"] = it["tag"]
             else:
                 e["function"] = (re.sub(r"[^A-Za-z]", "", fn[0]) if fn else "")[:4] or "X"
+            meet.append((e, it))
             E["instruments"].append(e)
         else:
             cat, kind = S.TYPES[t][:2] if t in S.TYPES else ("hulpstuk", "other")
@@ -108,7 +109,15 @@ def _pagina(p: Project, s: str, n: int, koppel: dict) -> dict:
                 E["off_page_connectors"].append({"id": o, "direction": "out" if uitw else "in", "other_drawing": ander, "line_number": code, "name": None, "bbox": nb(it["bb"]), "confidence": .85})
                 k += 1
                 E["lines"].append({"id": f"K{k}", "from": nm[i] if uitw else o, "to": o if uitw else nm[i], "path": [], "flow_direction": "inferred", "confidence": .8})
-    for l in strengen(p, s):
+    lijnen = strengen(p, s)
+    for e, it in meet:
+        if it.get("meet") in nm:
+            e["measures"] = {"item": nm[it["meet"]]}
+        elif it.get("meet_xy"):
+            d = [q for q in p.bij(s, *it["meet_xy"], 2) if q[1]["medium"] != "signaal" and q[1]["geom"]]
+            if d:
+                mlijn[d[0][1]["id"]].append(e)
+    for l in lijnen:
         a, b = nm.get(l["van"][0]), nm.get(l["naar"][0])
         if not a or not b:
             # lus van tussenpunten zonder T-stuk of overgang van medium: het punt alsnog opnemen
@@ -123,6 +132,9 @@ def _pagina(p: Project, s: str, n: int, koppel: dict) -> dict:
             continue
         va, na = (l["van"], l["naar"]) if l["richting"] != -1 else (l["naar"], l["van"])
         k += 1
+        for c in l["stukken"]:
+            for e in mlijn.get(c, ()):
+                e["measures"] = {"line": f"L{k}"}
         E["lines"].append({"id": f"L{k}", "line_number": l["lijnnr"], "size": l["dn"], "service": S.MEDIA.get(l["medium"], l["medium"]), "from": nm[va[0]], "to": nm[na[0]], "path": [],
                            "flow_direction": "shown" if l["getekend"] and l["richting"] else "inferred", "confidence": .9 if l["richting"] else .7,
                            "notes": f"poorten: {nm[va[0]]}.{va[1] or '-'} -> {nm[na[0]]}.{na[1] or '-'}" + ("" if l["richting"] else "; stroomrichting onbekend")})
@@ -181,6 +193,9 @@ def alles(p: Project, map_: Path) -> dict:
         _csv(map_ / "leidingen.csv", ["Tekening", "Van", "Poort", "Naar", "Poort", "Medium", "Richting", "DN", "Leidingnummer"],
              ([s, *plek(l["van"]), *plek(l["naar"]), S.MEDIA.get(l["medium"], l["medium"]), {1: "van → naar", -1: "naar → van", 2: "beide"}.get(l["richting"], ""), l["dn"] or "", l["lijnnr"] or ""]
               for s in sorted(p.sheets) for l in strengen(p, s)))
+        _csv(map_ / "sensoren.csv", ["Tekening", "Tag", "Soort", "Meet aan", "Id"],
+             ([i["sheet"], i.get("tag") or "", S.sensornaam(i.get("tag"), i.get("functies")), p.label(i["meet"]) if i.get("meet") else "leiding" if i.get("meet_xy") else "", i["id"]]
+              for i in sorted(p.items.values(), key=lambda i: (i["sheet"], i.get("tag") or "~", i["id"])) if i["type"] == "instrument"))
         _csv(map_ / "open_einden.csv", ["Tekening", "X", "Y", "Medium"],
              ([i["sheet"], *map(lambda v: round(v, 1), midden(i)), next((S.MEDIA[p.conns[c]["medium"]] for c in p.aan[i["id"]]), "")] for i in sorted(p.einden(), key=lambda i: i["id"])))
         _csv(map_ / "wijzigingen.csv", ["Nr", "Tijd", "Wie", "Tekening", "Wat", "Waarom", "Zekerheid", "Status"],

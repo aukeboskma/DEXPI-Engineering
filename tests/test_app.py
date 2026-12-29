@@ -292,3 +292,52 @@ def test_tankdak_en_monstername(tmp_path):
     assert k["type"] == "monsterpunt"
     c = p.conns[next(iter(p.aan[k["id"]]))]
     assert tank["id"] in (c["a"], c["b"])
+
+
+def test_sensoren(tmp_path):
+    from dexpi_engineering.soorten import sensornaam
+    assert sensornaam("LSHH900105") == "Niveauschakelaar hoog-hoog"
+    assert sensornaam("TE900108") == "Temperatuurmeting" and sensornaam("PT900101") == "Drukmeting"
+    d = ezdxf.new()
+    for n in ("CP_Process", "CP_Item"):
+        d.layers.add(n)
+    vak = lambda naam, x, y: d.blocks.new(naam).add_lwpolyline([(-x, -y), (x, -y), (x, y), (-x, y)], close=True)
+    vak("FJ0200", 25, 30)
+    vak("FK0018", 2.5, 2.5)
+    b = d.blocks.new("Instr1_3.13_1.75")
+    b.add_circle((0, 0), 3.13)
+    m = d.modelspace()
+    m.add_blockref("FJ0200", (0, 30))
+    m.add_text("TA900100", height=2.5, dxfattribs={"layer": "CP_Item", "insert": (-5, 30)})
+    m.add_lwpolyline([(60, 0), (97.5, 0)], dxfattribs={"layer": "CP_Process"})
+    m.add_lwpolyline([(102.5, 0), (140, 0)], dxfattribs={"layer": "CP_Process"})
+    m.add_blockref("FK0018", (100, 0))
+    m.add_text("HV900150", height=2.5, dxfattribs={"layer": "CP_Item", "insert": (97, 5)})
+    for x, y, tag in ((30, 50, "LSHH900105"), (50, 20, "LT900107"), (112, 12, "BS900150"), (125, 5, "FT900160")):
+        m.add_blockref("Instr1_3.13_1.75", (x, y)).add_attrib("CTEXT", {"LSHH": "LSH"}.get(tag[:-6], tag[:-6]), (x, y))
+        m.add_text(tag, height=2.5, dxfattribs={"layer": "CP_Item", "insert": (x + 4, y)})
+    d.saveas(tmp_path / "9007_Sensor_Rev1.dxf")
+    p = Project(tmp_path / "s.dexpiproj")
+    r = inlezen.laad(p, [tmp_path / "9007_Sensor_Rev1.dxf"])
+    assert not r["mislukt"], r
+    tank, klep = p.item("TA900100")["id"], p.item("HV900150")["id"]
+    assert p.item("LSHH900105")["meet"] == tank   # staat ernaast
+    assert p.item("LT900107")["meet"] == tank     # verder weg, maar het nummer past
+    assert p.item("BS900150")["meet"] == klep     # zelfde nummer
+    assert p.item("FT900160")["meet_xy"][1] == 0  # op de leiding
+    assert [s["naam"] for s in werklijst.sensoren(p, tank)] == ["LSHH900105", "LT900107"]
+    voor = stand(p)
+    bewerken.voer_uit(p, "koppel_sensor", {"sensor": "LT900107"}, "jij")
+    assert not p.item("LT900107")["meet"]
+    assert any(c["soort"] == "Sensor niet gekoppeld" for c in werklijst.controle(p))
+    bewerken.voer_uit(p, "koppel_sensor", {"sensor": "LT900107", "naar": {"item": "HV900150"}}, "AI", "proef")
+    bewerken.voer_uit(p, "verwijder_onderdeel", {"item": klep}, "jij")
+    assert not p.item("LT900107")["meet"] and not p.item("BS900150")["meet"]
+    heel(p)
+    bewerken.ongedaan(p)
+    assert p.item("BS900150")["meet"] == klep
+    with pytest.raises(Fout):
+        bewerken.voer_uit(p, "koppel_sensor", {"sensor": "TA900100", "naar": {"item": klep}}, "jij")
+    r = exporteren.alles(p, tmp_path / "uit")
+    assert r["goed"], r["fouten"]
+    assert "LSHH900105;Niveauschakelaar hoog-hoog;TA900100" in (tmp_path / "uit" / "sensoren.csv").read_text(encoding="utf-8-sig")

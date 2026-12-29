@@ -67,6 +67,11 @@ def onderdeel_info(p: Project, i: str) -> dict:
         if it.get("standen"):
             r["standen"] = it["standen"]
         r["verbonden_met"] = buren(p, i)
+        if s := werklijst.sensoren(p, i):
+            r["sensoren"] = s
+    if it["type"] == "instrument":
+        r["soort"] = S.sensornaam(it.get("tag"), it.get("functies"))
+        r["meet_aan"] = {"item": it["meet"], "naam": p.label(it["meet"])} if it.get("meet") else {"punt_op_leiding": it["meet_xy"]} if it.get("meet_xy") else None
     r["leidingen"] = [_kort_leiding(p, p.conns[c], i) for c in sorted(p.aan[i])]
     return r
 
@@ -194,6 +199,11 @@ def maak(app, naam: str = "AI"):
     def nieuw_onderdeel(tekening: str, type: str, x: float, y: float, reden: str, breedte: float = 5, hoogte: float = 5, tag: str | None = None) -> Any:
         """Een onderdeel toevoegen dat de herkenning gemist heeft. Leidingen die door of tot aan het vak lopen worden aangesloten."""
         return doe("nieuw_onderdeel", reden, sheet=tekening, type=type, x=x, y=y, b=breedte, h=hoogte, tag=tag)
+
+    @tool(schrijf)
+    def koppel_sensor(sensor: str, reden: str, naar: dict[str, Any] | None = None) -> Any:
+        """Vastleggen waar een sensor meet: naar = {"item": tank/meethuis/klep/pomp} of {"leiding": id, "x":, "y":}. Zonder naar = loskoppelen."""
+        return doe("koppel_sensor", reden, sensor=sensor, naar=naar)
 
     @tool(schrijf)
     def poort(item: str, actie: Literal["toevoegen", "hernoemen", "verwijderen"], naam: str, reden: str, nieuwe_naam: str = "") -> Any:

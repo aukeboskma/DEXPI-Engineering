@@ -12,14 +12,14 @@ from shapely.geometry import LineString, box
 from shapely.strtree import STRtree
 
 from . import soorten as S
-from .bewerken import NODE, _herken_standen, _leiding, _los, _node, _poort, _ruim, _sluit_aan, _splits, midden
+from .bewerken import NODE, op_koppel_sensor, _herken_standen, _leiding, _los, _node, _poort, _ruim, _sluit_aan, _splits, midden
 from .lezen import bbafst
 from .project import Project, lijnpunt
 
 REDEN = {
     "onderbreking": "Leiding onderbroken getekend", "hoek": "Hoek sluit net niet aan", "t_stuk": "T-stuk sluit net niet aan",
     "onderdeel": "Leiding stopt net voor een onderdeel", "medium": "Leiding gaat over in ander medium", "apparaat": "Rechthoek herkend als apparaat",
-    "monster": "Monsternamepunt aangesloten", "dop": "Einde is een dop", "tekst": "Leiding eindigt bij een tekst", "afvoer": "Leiding eindigt boven een afvoer", "lek": "Lekleiding van mixproof-klep", "stuur": "Stuurleiding naar aandrijving",
+    "sensor": "Sensor gekoppeld", "monster": "Monsternamepunt aangesloten", "dop": "Einde is een dop", "tekst": "Leiding eindigt bij een tekst", "afvoer": "Leiding eindigt boven een afvoer", "lek": "Lekleiding van mixproof-klep", "stuur": "Stuurleiding naar aandrijving",
     "dubbel": "Dubbel getekend stukje weggehaald", "tekening": "Tekeningen aan elkaar gekoppeld", "extern": "Verwijst naar tekening die niet geladen is", "legenda": "Los lijntje weggehaald",
 }
 
@@ -478,6 +478,89 @@ class Herstel:
                     with self.doe("legenda", "Los lijntje weggehaald", "middel", f"Rechte lijn van {ls.length:.0f} mm die aan beide kanten nergens op aansluit.", (x, y)):
                         _los(self.p, c["id"])
 
+    # ---------------- sensoren
+    def sensoren(self):
+        """waar meet elke sensor? volgorde: dun lijntje, zelfde nummer (stand en toerental), dichtstbij"""
+        p = self.p
+        lijnen = [g for g in self.ctx["klein"] if len(g) > 1 and math.dist(g[0], g[-1]) > .5]
+        punten = [(q, n, e) for n, g in enumerate(lijnen) for e, q in ((0, g[0]), (1, g[-1]))]
+        boom = STRtree([box(q[0], q[1], q[0], q[1]) for q, _, _ in punten]) if punten else None
+        doel = [i for i in (p.items[j] for j in sorted(p.per_sheet[self.s])) if i["type"] in S.TYPES and i["type"] not in ("afvoer", "sproeier", "monsterpunt", "onbekend")]
+        nummer = collections.defaultdict(list)
+        for o in doel:
+            if m := re.search(r"\d{6}", o.get("tag") or ""):
+                nummer[m[0]].append(o)
+        tank = ("tank", "vat", "lekbak", "tankwagen")
+
+        def bij_punt(x, y):
+            o = min(((bbafst(S.vak(o), [x, y, x, y]), (o["bb"][2] - o["bb"][0]) * (o["bb"][3] - o["bb"][1]), o["id"]) for o in doel), default=(9, 0, None))
+            l = [q for q in p.bij(self.s, x, y, .8) if q[1]["medium"] != "signaal" and q[1]["geom"]]
+            if l and l[0][0] <= o[0]:
+                return {"leiding": l[0][1]["id"], "x": x, "y": y}
+            return {"item": o[2]} if o[0] < 1 else None
+
+        def lijntje(bb):
+            """dun lijntje vanaf het bolletje volgen, over hooguit vier stukjes"""
+            nu, gehad = [], set()
+            for k in boom.query(box(bb[0] - .6, bb[1] - .6, bb[2] + .6, bb[3] + .6)) if boom else ():
+                q, n, e = punten[k]
+                ander = lijnen[n][-1 if e == 0 else 0]
+                if bbafst(bb, [*ander, *ander]) > .6:
+                    nu.append((ander, n))
+            for _ in range(4):
+                straks = []
+                for q, n in sorted(nu):
+                    if n in gehad:
+                        continue
+                    gehad.add(n)
+                    if d := bij_punt(*q):
+                        return d
+                    for k in boom.query(box(q[0] - .3, q[1] - .3, q[0] + .3, q[1] + .3)):
+                        _, m, e = punten[k]
+                        if m not in gehad:
+                            straks.append((lijnen[m][-1 if e == 0 else 0], m))
+                nu = straks
+            return None
+        for it in sorted((i for i in self.symb if i["type"] == "instrument"), key=lambda i: i["id"]):
+            f = S.voorvoegsel(it.get("tag") or "") or next((x for x in it.get("functies") or [] if x), "")
+            if f == "MN":
+                continue
+            bb, (cx, cy) = it["bb"], midden(it)
+            stand, naar = f[:1] in ("B", "Z", "G") or f == "SC", None
+            m = re.search(r"\d{6}", it.get("tag") or "")
+            zelfde = [o for o in nummer.get(m[0], ()) if S.cat(o["type"]) == "klep" or o["type"] in ("pomp", "roerwerk", "centrifuge")] if m and stand else []
+            if len(zelfde) == 1:
+                naar, zeker, rd = {"item": zelfde[0]["id"]}, "hoog", f"Zelfde nummer als {p.label(zelfde[0]['id'])}."
+            elif d := lijntje(bb):
+                naar, zeker, rd = d, "hoog", "Er loopt een dun lijntje van de sensor hiernaartoe."
+            else:
+                kand = []
+                for o in doel:
+                    a = bbafst(S.vak(o), bb)
+                    # LT120207 hoort bij TA120200: de eerste vier cijfers zijn gelijk
+                    n = re.search(r"\d{6}", o.get("tag") or "") if o["type"] in tank and f[:1] in ("L", "T", "Q") + (("B",) if f == "BZ" else ()) else None
+                    familie = bool(m and n and m[0][:4] == n[0][:4])
+                    if a > (35 if familie else 12):
+                        continue
+                    goed = o["type"] in tank if f[:1] == "L" else S.cat(o["type"]) == "klep" if f == "BS" else o["type"] in ("roerwerk", "pomp", "centrifuge") if f == "SC" else o["type"] == "meethuis" or o["type"] in tank
+                    kand.append((a + (0 if goed else 4) + (-12 if familie and f[:1] == "L" else 0) + (10 if m and n and not familie and f[:1] == "L" else 0), a, goed, o["id"], familie))
+                for a, c in p.bij(self.s, cx, cy, 12):
+                    if c["medium"] != "signaal" and c["geom"] and f[:1] not in ("L", "B", "S"):
+                        a = max(0, a - (bb[2] - bb[0]) / 2)
+                        kand.append((a + (0 if f.lstrip("mM")[:1] == "F" else 3), a, f.lstrip("mM")[:1] == "F", (c["id"],), False))
+                if not kand:
+                    continue
+                _, a, goed, d, familie = min(kand, key=lambda k: (k[0], str(k[3])))
+                naar = {"leiding": d[0], "x": cx, "y": cy} if isinstance(d, tuple) else {"item": d}
+                zeker = "hoog" if goed and (a <= 6 or familie and a <= 12) or a <= 2 else "middel" if goed or a <= 6 else "laag"
+                rd = f"Staat er {'direct tegenaan' if a < .5 else f'{a:.1f} mm naast'}." + (" Het nummer past bij deze tank." if familie else "")
+            if f == "SC" and naar.get("item") and p.items[naar["item"]]["type"] in ("tank", "vat"):
+                r = [i["id"] for i in doel if i["type"] == "roerwerk" and i.get("hoort_bij") == naar["item"]]
+                if len(r) == 1:
+                    naar, rd = {"item": r[0]}, rd + " Toerental hoort bij het roerwerk van deze tank."
+            with self.doe("sensor", "", zeker, rd, (cx, cy)) as w:
+                w["titel"] = op_koppel_sensor(p, it["id"], naar)[0]
+
     def alles(self):
         self.onderbrekingen(25, True)
         self.haaks()
@@ -495,6 +578,7 @@ class Herstel:
         self.teksten()
         self.onderbrekingen(45, False)
         self.opruimen()
+        self.sensoren()
 
 
 # ---------------------------------------------------------------- tekeningen koppelen
