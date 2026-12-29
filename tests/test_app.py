@@ -441,3 +441,21 @@ def test_verplaatste_leiding_wordt_niet_overschreven(tmp_path):
     tweede = d("verbind", van=van, naar=naar)
     assert tweede != eerste and p.conns[eerste]["b"] == c and p.conns[tweede]["b"] == b
     heel(p)
+
+
+def test_aantal_poorten_in_dexpi(p, tmp_path):
+    from lxml import etree
+    D = lambda op, **q: bewerken.voer_uit(p, op, q, "jij")
+
+    def poorten():
+        r = exporteren.alles(p, tmp_path / "uit")
+        assert r["goed"], r["fouten"]
+        x = etree.parse(str(tmp_path / "uit" / "fabriek.dexpi.xml"))
+        o = next(o for o in x.iter("Object") if o.findtext("Data[@property='PipingComponentName']/String") == "PV-900101")
+        return o.find("Data[@property='NumberOfPorts']/DataReference").get("data").split(".")[-1]
+    assert poorten() == "TwoPortValve"
+    k = p.item("PV900101")["id"]
+    D("poort_toevoegen", item=k, naam="ACT", x=50, y=2.5)  # stuursignaal is geen poort voor het proces
+    assert poorten() == "TwoPortValve"
+    D("wijzig", item=k, type="mixproof")
+    assert poorten() == "FourPortValve"

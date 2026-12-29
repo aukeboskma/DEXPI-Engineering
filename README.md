@@ -40,6 +40,10 @@ Klik op een tank, klep of pomp: rechts staan de sensoren die daaraan meten. Klik
 
 De tekenlaag zegt meestal wat er in een leiding zit. Op de algemene servicelaag staan veel hulpstromen door elkaar. Daar leidt het programma het medium af uit vlaggen, teksten, tanks en aansluitende leidingen. Is er geen bewijs, dan staat er "Onbekend (servicelaag)" en is de lijn grijs. Kies je zelf een medium, dan nemen aansluitende leidingen zonder eigen vlag of tekst dat over.
 
+## Gebruik in Skipper
+
+DEXPI Engineering draait los van Skipper. Exporteer, kies in Skipper *DEXPI importeren* en neem `fabriek.dexpi.xml` uit de exportmap. Skipper stelt dan objecten voor: tanks, pompen, sensoren en automatische kleppen. Is een tekening gewijzigd, exporteer en importeer dan opnieuw; Skipper stelt alleen nieuwe tags voor.
+
 ## Een lokale AI laten meewerken (MCP)
 
 Zolang het programma draait, staat de AI-koppeling op `http://127.0.0.1:8765/mcp`. In LM Studio (`mcp.json`):

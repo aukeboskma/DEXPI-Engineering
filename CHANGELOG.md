@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.3.0 (29-12-2026)
+
+- Het aantal poorten van een klep (2, 3 of 4) staat in het DEXPI-bestand, in het standaardveld NumberOfPorts. Zo herkent een ander programma een mixproof-klep.
+- Uitleg over gebruik van het bestand in Skipper.
+- De sensorenlijst heeft een omschrijving op het exportscherm.
+
 ## 1.2.0 (29-12-2026)
 
 - Teksten in blokken worden getoond: vlaggen naar andere tekeningen en instrumenten zijn niet leeg meer.
