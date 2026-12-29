@@ -232,7 +232,7 @@ function raak(x, y, wat = 'alles') {
     if (Z.k > 3.2 || wat === 'punt' || keuze?.soort === 'item') for (const [i, l] of T.ports) if (Z.k > 3.2 || wat === 'punt' || keuze?.id === i) for (const p of l) beter(Math.hypot(p.x - x, p.y - y) * .8, {soort:'poort', id:i, poort:p.naam, x:p.x, y:p.y});
     if (b && (b.type !== 'knoop' || wat === 'punt')) return b; b = null;
     let kl = 1e9; for (const i of T.items.values()) if (!KNOOP(i.type) && inVak(omtrek(i), x, y, 3 / Z.k)) { const o = (i.bb[2] - i.bb[0]) * (i.bb[3] - i.bb[1]); if (o < kl) { kl = o; b = {soort:'item', id:i.id, x:mid(i)[0], y:mid(i)[1], type:i.type}; } }
-    if (b && kl < 4000) return b;
+    if (b && kl < 4000 && T.items.get(b.id).type !== 'lekbak') return b;  // achter een lekbak lopen leidingen langs
   }
   const vak = b; b = null;
   for (const c of T.conns.values()) { const [d, qx, qy] = opLijn(c.geom, x, y); beter(d, {soort:'conn', id:c.id, x:qx, y:qy}); }

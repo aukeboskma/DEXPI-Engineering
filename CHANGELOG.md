@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.2.1 (29-12-2026)
+
+- Een open U onder lekvrije kleppen, met één afvoer eronder, is nu een lekbak. De afvoer zit eraan vast en er zijn geen open einden meer. Bij de lekbak staat van welke kleppen hij lekkage opvangt.
+- Leidingen die achter een lekbak langs lopen blijven los en zijn gewoon aan te klikken.
+
 ## 1.2.0 (29-12-2026)
 
 - Teksten in blokken worden getoond: vlaggen naar andere tekeningen en instrumenten zijn niet leeg meer.

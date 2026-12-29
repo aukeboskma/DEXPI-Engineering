@@ -246,6 +246,53 @@ def _dakjes(R: dict) -> None:
         R["ins"].append(nieuw)
 
 
+def _lekbakken(R: dict) -> None:
+    """Een open U onder lekvrije kleppen met één afvoer eronder is een lekbak, en geen leiding met twee open einden."""
+    kleppen = [i for i in R["ins"] if i["bb"] and S.cat(i["type"]) == "klep"]
+    punten = [i["bb"] for i in R["ins"] if i["bb"] and i["type"] == "lekpunt"]
+    K = lambda q: (round(q[0], 1), round(q[1], 1))
+    los = [(None, a, b) for g in R["geom"] if "h" not in g and g["laag"] not in S.LAAG_MEDIUM and not S.is_taglaag(g["laag"]) for a, b in zip(g["pts"], g["pts"][1:])]
+    for pijp, lijnen in ((True, R["segs"]), (False, los)):
+        n = collections.Counter(K(q) for _, *ab in lijnen for q in ab)
+        staand, liggend = collections.defaultdict(list), collections.defaultdict(list)
+        for s in lijnen:
+            (xa, ya), (xb, yb) = s[1:]
+            if abs(xa - xb) < .05 and abs(ya - yb) > .5:
+                staand[round(min(ya, yb), 1)].append((xa, max(ya, yb), s))
+            elif abs(ya - yb) < .05 and abs(xa - xb) > .05:
+                liggend[round(ya, 1)].append((min(xa, xb), max(xa, xb), s))
+        for y, poten in staand.items():
+            poten = sorted((p for p in poten if 1 < p[1] - y < 9 and n[K((p[0], p[1]))] == 1), key=lambda p: p[0])
+            for l, r in zip(poten, poten[1:]):
+                # de bodem loopt van poot tot poot
+                x = l[0]
+                for a, b, _ in sorted(liggend.get(y, ()), key=lambda h: h[:2]):
+                    if l[0] - .1 <= a <= x + .1 and b <= r[0] + .1:
+                        x = max(x, b)
+                if x < r[0] - .1 or r[0] - l[0] < 8 or abs(l[1] - r[1]) > 3:
+                    continue
+                onder = [s for s in lijnen if abs(s[1][0] - s[2][0]) < .05 and l[0] - .1 <= s[1][0] <= r[0] + .1 and abs(max(s[1][1], s[2][1]) - y) < .1]
+                if len({K(s[1]) for s in onder}) != 1:
+                    continue
+                voet = min(onder[0][1:], key=lambda q: q[1])
+                punt = any(bbafst(b, [*voet, *voet]) < 2 for b in punten)
+                top = max(l[1], r[1])
+                boven = [k for k in kleppen if k["type"] == "mixproof" and l[0] < (k["bb"][0] + k["bb"][2]) / 2 < r[0] and -7 < k["bb"][1] - top < 12]
+                if not (punt or boven):
+                    continue
+                h = f"B{round(l[0], 1)}_{round(y, 1)}"
+                R["geom"].append({"pts": [(l[0], l[1]), (l[0], y), (r[0], y), (r[0], r[1])], "laag": "0", "h": h})
+                R["ins"].append({"h": h, "blok": "", "ins": (l[0], y), "rot": 0, "spiegel": False, "bb": [l[0], y, r[0], top], "attrs": {}, "type": "lekbak",
+                                 "opm": "als losse lijnen getekend", "bodem": [l[0], y - .3, r[0], y + .3], "boven": [k["h"] for k in boven]})
+                if pijp:  # ook stukjes die er dubbel onder liggen
+                    vorm = LineString([(l[0], top), (l[0], y), (r[0], y), (r[0], top)]).buffer(.06)
+                    R["segs"] = [s for s in R["segs"] if s[0] != l[2][0] or not vorm.covers(LineString(s[1:]))]
+                    if punt:  # de afvoer van de bak is geen productleiding
+                        R["segs"] = [("overig", *s[1:]) if any(s is o for o in onder) else s for s in R["segs"]]
+                elif punt:
+                    R["segs"].append(("overig", (voet[0], y), voet))
+
+
 def _losse_septums(R: dict) -> None:
     """Monsterpunt (septum) dat met losse lijntjes getekend is: een vakje van 5 x 2,5 met maatstreepjes."""
     bekend = [i["bb"] for i in R["ins"] if i["bb"] and i["type"] in ("monsterpunt", "monster")]
@@ -549,6 +596,7 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
     R = lees_dxf(pad, eigen_blokken)
     _losse_symbolen(R)
     _dakjes(R)
+    _lekbakken(R)
     _losse_septums(R)
     # het sproeisymbool binnen in een tank is hetzelfde blok als een slang
     tanks = [i for i in R["ins"] if i["bb"] and i["type"] in ("tank", "vat")]
@@ -565,6 +613,7 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             bgeo[g["h"]].append(g["pts"])
     SG = {h: unary_union([LineString(p) for p in v]) for h, v in bgeo.items() if h in SYM}
     vak = {h: box(s["bb"][0] - RAND, s["bb"][1] - RAND, s["bb"][2] + RAND, s["bb"][3] + RAND) for h, s in SYM.items() if not (s["type"] == "ontluchting" and s.get("in_tank"))}
+    vak.update({h: box(*s["bodem"]) for h, s in SYM.items() if s.get("bodem")})  # leidingen lopen vaak achter een lekbak langs
     ids = list(vak)
     boom = STRtree([vak[i] for i in ids]) if ids else None
     F = nx.MultiGraph()
@@ -596,7 +645,7 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
                 t = SYM[h]["type"]
                 if not eindin or not (t in SIGNAAL_OP or S.cat(t) == "klep" and t != "monster"):
                     continue
-            if SYM[h]["type"] in EINDROL:
+            if SYM[h]["type"] in EINDROL or SYM[h].get("bodem"):
                 if not eindin:
                     continue
             elif not eindin and h in SG and SG[h].distance(ln) > 0.3:
@@ -711,6 +760,8 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             t = "omschakel"
         it = {"id": sid(h), "sheet": sheet, "type": t, "tag": tag.get(h), "blok": s["blok"], "bb": flip(b), "rot": s["rot"],
               "attrs": {k: v for k, v in s["attrs"].items() if v and v.strip(" .")}, "opm": s.get("opm") or tagbron.get(h) or ""}
+        if s.get("boven"):
+            it["opm"] = "vangt lekkage op van " + ", ".join(sorted(tag.get(k) or "klep zonder tag" for k in s["boven"]))
         if s.get("in_tank"):
             it["hoort_bij"] = sid(s["in_tank"])
         if h in kop:
