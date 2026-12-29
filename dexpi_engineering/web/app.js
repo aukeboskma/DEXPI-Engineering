@@ -32,7 +32,9 @@ async function status() {
   const p = ST.project;
   $('#projnaam').textContent = p ? p.naam : 'Geen project';
   $('#ongedaan').disabled = !p?.ongedaan; $('#opnieuw').disabled = !p?.opnieuw;
-  $('#bewaard').hidden = !p;
+  $('#bewaard').hidden = !p; $('#versie').textContent = 'v' + ST.versie_app;
+  const oud = (p?.tekeningen || []).filter(t => t.app !== ST.versie_app).length; $('#oud').hidden = !oud;
+  if (oud) $('#oud').innerHTML = `<b>Verouderd project</b><br>${oud === p.tekeningen.length ? 'Deze tekeningen zijn' : oud + ' tekeningen zijn'} ingelezen met een oudere versie. Laad de DXF's opnieuw in voor de verbeteringen. Je eigen aanpassingen blijven staan. <button class="link" onclick="naarStap('inladen')">Naar inladen</button>`;
   $('#aiknop').textContent = !p ? 'AI-koppeling' : p.ai_schrijven ? 'AI mag aanpassen' : 'AI mag alleen lezen';
   tekenLijst();
 }
@@ -203,7 +205,7 @@ function schets() {
   }
   if (keuze) {
     g.strokeStyle = '#0b5cad'; g.lineWidth = 3 * px;
-    if (keuze.soort === 'item') { const i = T.items.get(keuze.id); if (i) { if (KNOOP(i.type)) { rond(...mid(i), 13 * px); g.stroke(); } else { const m = 5 * px, b = omtrek(i); g.strokeRect(b[0] - m, b[1] - m, b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m); poortNamen(i, px); } } }
+    if (keuze.soort === 'item') { const i = T.items.get(keuze.id); if (i) { if (KNOOP(i.type)) { rond(...mid(i), 13 * px); g.stroke(); } else { const m = 1.5 * px, b = omtrek(i); g.strokeRect(b[0] - m, b[1] - m, b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m); poortNamen(i, px); } } }
     if (keuze.soort === 'rep' && T.nieuw.get(keuze.id)?.plek) { const [x, y] = T.nieuw.get(keuze.id).plek; g.strokeStyle = '#b35c00'; rond(x, y, Math.max(7, 26 * px)); g.stroke(); }
     if (keuze.soort === 'plek') { g.strokeStyle = '#b35c00'; rond(keuze.x, keuze.y, Math.max(7, 26 * px)); g.stroke(); }
   }
