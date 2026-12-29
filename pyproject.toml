@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dexpi-engineering"
-version = "1.3.1"
+version = "1.4.0"
 description = "P&ID's (DXF) inladen, automatisch herstellen, nakijken en exporteren als DEXPI 2.0.1"
 readme = "README.md"
 requires-python = ">=3.11"
