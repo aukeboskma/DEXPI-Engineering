@@ -188,6 +188,42 @@ def _losse_symbolen(R: dict) -> None:
                         "type": soort[t["text"][:2]], "opm": "als losse lijnen getekend"})
 
 
+def _dakjes(R: dict) -> None:
+    """Twee korte schuine lijntjes in de vorm van een dakje (sproeibol of kap boven een tank) zijn geen leiding."""
+    punt = collections.Counter((round(q[0], 1), round(q[1], 1)) for _, a, b in R["segs"] for q in (a, b))
+    top = collections.defaultdict(list)
+    for s in R["segs"]:
+        a, b = sorted(s[1:], key=lambda q: q[1])  # a = voet, b = top
+        if b[1] - a[1] > .3 and abs(b[0] - a[0]) > .3 and math.dist(a, b) < 6 and punt[(round(a[0], 1), round(a[1], 1))] == 1:
+            top[(s[0], round(b[0], 1), round(b[1], 1))].append((s, a, b))
+    weg = []
+    for l in top.values():
+        for n, (s, a, b) in enumerate(l):
+            for t, c, _ in l[n + 1:]:
+                if abs(a[1] - c[1]) < .1 and abs(a[0] + c[0] - 2 * b[0]) < .1:
+                    weg += [id(s), id(t)]
+    R["segs"] = [s for s in R["segs"] if id(s) not in weg]
+
+
+def _losse_septums(R: dict) -> None:
+    """Monsterpunt (septum) dat met losse lijntjes getekend is: een vakje van 5 x 2,5 met maatstreepjes."""
+    bekend = [i["bb"] for i in R["ins"] if i["bb"] and i["type"] in ("monsterpunt", "monster")]
+    los = [g["pts"] for g in R["geom"] if "h" not in g]
+    for n, g in enumerate(p for p in los if len(p) == 5 and p[0] == p[-1]):
+        x0, y0, x1, y1 = min(p[0] for p in g), min(p[1] for p in g), max(p[0] for p in g), max(p[1] for p in g)
+        w, h = x1 - x0, y1 - y0
+        if not (abs(max(w, h) - 5) < .3 and abs(min(w, h) - 2.5) < .3) or any(bbafst([x0, y0, x1, y1], b) < 1 for b in bekend):
+            continue
+        rek = [x0 - 2.6, y0 - .1, x1 + 2.6, y1 + .1] if w > h else [x0 - .1, y0 - 2.6, x1 + .1, y1 + 2.6]
+        inn = [q for q in los if all(rek[0] <= x <= rek[2] and rek[1] <= y <= rek[3] for x, y in q)]
+        if sum(len(q) == 2 and all(x0 - .1 <= x <= x1 + .1 and y0 - .1 <= y <= y1 + .1 for x, y in q) for q in inn) < 3:
+            continue
+        P = [p for q in inn for p in q]
+        bb = [min(p[0] for p in P), min(p[1] for p in P), max(p[0] for p in P), max(p[1] for p in P)]
+        R["ins"].append({"h": f"S{round(x0, 1)}_{round(y0, 1)}", "blok": "", "ins": (x0, y0), "rot": 0, "spiegel": False, "bb": bb, "attrs": {}, "type": "monsterpunt", "opm": "als losse lijnen getekend"})
+        R["segs"] = [s for s in R["segs"] if not all(rek[0] <= x <= rek[2] and rek[1] <= y <= rek[3] for x, y in s[1:])]
+
+
 # ---------------------------------------------------------------- 3. leidingen -> graaf
 def _graaf(R: dict) -> nx.MultiGraph:
     segs = R["segs"]
@@ -304,7 +340,7 @@ def _tags(R, SYM, metpoort):
                     w = S.APP_TAGS[p]
                     kand.append((bbafst(tb, s["bb"]) + (0 if not w or s["type"] in w else 30), 0, n, h))
                 continue
-            if c not in ("klep", "hulpstuk") or s["type"] == "afvoer":
+            if c not in ("klep", "hulpstuk") or s["type"] in ("afvoer", "sproeier"):
                 continue
             d = bbafst(tb, s["bb"])
             if d > 40:
@@ -316,6 +352,10 @@ def _tags(R, SYM, metpoort):
             # regelklep hoort bij CV; een PV of HV hoort juist bij de klep ernaast
             if p == "CV":
                 d += 0 if s["type"] == "regelklep" else 14
+            elif p == "MN":
+                d += 0 if s["type"] in ("monster", "monsterpunt") else 2 if s["blok"] in ("FK0037", "HALVE VARIVENT") else 14
+            elif s["type"] in ("monster", "monsterpunt"):
+                d += 14
             elif s["type"] == "regelklep" and p in ("PV", "HV", "VV"):
                 d += 10
             if p == "F":
@@ -443,6 +483,15 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
     """Volledige ruwe tekening: items, poorten, leidingen + context voor het herstel (y omlaag)."""
     R = lees_dxf(pad, eigen_blokken)
     _losse_symbolen(R)
+    _dakjes(R)
+    _losse_septums(R)
+    # het sproeisymbool binnen in een tank is hetzelfde blok als een slang
+    tanks = [i for i in R["ins"] if i["bb"] and i["type"] in ("tank", "vat")]
+    for i in R["ins"]:
+        if i["blok"] == "FE0005" and i["bb"] and i["type"] == "slang":
+            for t in tanks:
+                if t["bb"][0] < i["bb"][0] and t["bb"][1] < i["bb"][1] and t["bb"][2] > i["bb"][2] and t["bb"][3] > i["bb"][3]:
+                    i["type"], i["in_tank"] = "sproeier", t["h"]
     SYM = {s["h"]: s for s in R["ins"] if s["bb"] and s["type"] != "decor"}
     G = _graaf(R)
     bgeo = collections.defaultdict(list)
@@ -535,6 +584,11 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
         pl = poorten.get(h, [])
         if s["type"] == "onbekend" and not pl:
             continue
+        if (tag.get(h) or "").startswith("MN"):  # de tag zegt dat het een monsternamepunt is
+            if S.cat(s["type"]) == "klep" and s["type"] != "terugslag":
+                s["type"] = "monster"
+            elif s["blok"] == "HALVE VARIVENT":
+                s["type"] = "monsterpunt"
         b, tel, pp = s["bb"], collections.Counter(), []
         for p in sorted(pl, key=lambda p: (-p["xy"][1], p["xy"][0])):
             x, y = p["xy"]
@@ -549,6 +603,7 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
                 z = "aansl"
             if p["med"] == "signaal" and S.cat(s["type"]) in ("klep", "hulpstuk"):
                 z = "ACT"
+            z = S.poortnaam(s["type"], z, p["med"])
             tel[z] += 1
             n = z if tel[z] == 1 else f"{z}{tel[z]}"
             pnaam[p["id"]] = (sid(h), n)
@@ -569,6 +624,8 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             t = "omschakel"
         it = {"id": sid(h), "sheet": sheet, "type": t, "tag": tag.get(h), "blok": s["blok"], "bb": flip(b), "rot": s["rot"],
               "attrs": {k: v for k, v in s["attrs"].items() if v and v.strip(" .")}, "opm": s.get("opm") or tagbron.get(h) or ""}
+        if s.get("in_tank"):
+            it["hoort_bij"] = sid(s["in_tank"])
         if h in kop:
             it["kop"] = flip(kop[h])
         if t == "verwijzing":
@@ -643,6 +700,39 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             voeg(pd, md.most_common(1)[0][0])
     items.update(ends)
     conns = list({c["id"]: c for c in conns}.values())
+    # het stukje leiding binnen in een tank (naar de sproeibol) geeft geen aansluiting aan de buitenkant
+    bol = {i: it["hoort_bij"] for i, it in items.items() if it["type"] == "sproeier" and it.get("hoort_bij")}
+    conns = [c for c in conns if c["b"] != bol.get(c["a"], "") and c["a"] != bol.get(c["b"], "")]
+    # een ontluchtingspijp is met twee wanden getekend: dat is samen één aansluiting op de tank, en geen CIP
+    paar = collections.defaultdict(list)
+    for c in conns:
+        t = {items[c[e]]["type"]: e for e in "ab"}
+        if "ontluchting" in t and (e := t.get("tank") or t.get("vat")):
+            paar[(c[t["ontluchting"]], c[e])].append((c, t["ontluchting"], e))
+    for (o, tk), l in paar.items():
+        xs = [c["geom"][0][0] for c, _, _ in l]
+        if len(l) != 2 or max(xs) - min(xs) > 6:
+            continue
+        c, eo, et = l[0]
+        for q in ports:
+            for ding, e in ((o, eo), (tk, et)):
+                if q["item"] == ding and q["naam"] == c[e + "p"]:
+                    q["naam"], q["medium"], q["x"] = "ONTL", "overig", round(sum(xs) / 2, 2)
+        c.update({eo + "p": "ONTL", et + "p": "ONTL", "medium": "overig", "geom": [[round(sum(xs) / 2, 2), y] for _, y in c["geom"]]})
+        conns.remove(l[1][0])
+    vast = {(c[e], c[e + "p"]) for c in conns for e in "ab"}
+    binnen = {i for i, it in items.items() if it["type"] in ("tank", "vat") or it.get("hoort_bij") and it["type"] == "sproeier"}
+    ports = [q for q in ports if q["item"] not in binnen or (q["item"], q["naam"]) in vast]
+    for i in binnen:
+        nr = {q["naam"]: "CIP" + (str(n) if n > 1 else "") for n, q in enumerate(sorted((q for q in ports if q["item"] == i and q["naam"].startswith("CIP")), key=lambda q: q["x"]), 1)}
+        for q in ports:
+            if q["item"] == i:
+                q["naam"] = nr.get(q["naam"], q["naam"])
+        for c in conns:
+            for e in "ab":
+                if c[e] == i:
+                    c[e + "p"] = nr.get(c[e + "p"], c[e + "p"])
+        items[i]["standen"] = S.standen(items[i]["type"], [q for q in ports if q["item"] == i])
 
     # ---- stroomrichting uit pijlen, DN en leidingnummers uit tekst
     lijn = [(LineString(c["geom"]), c) for c in conns]
@@ -693,5 +783,5 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
     return {"sheet": sheet, "extent": [round(v, 1) for v in ext], "items": items, "ports": ports, "conns": conns,
             "tekens": {"paden": {k: "".join(v) for k, v in kleur.items()},
                        "teksten": [[round(t["ins"][0], 1), round(-t["ins"][1], 1), t["h"], t["rot"], t["text"]] for t in R["texts"]]},
-            "ctx": {"texts": [{"text": t["text"], "bb": flip(t["bb"]), "laag": t["laag"]} for t in R["texts"]], "aandrijving": dom, "klein": klein},
+            "ctx": {"texts": [{"text": t["text"], "bb": flip(t["bb"]), "laag": t["laag"]} for t in R["texts"]], "aandrijving": dom, "flens": [flip(i["bb"]) for i in R["ins"] if i["blok"] in S.FLENS and i["bb"]], "klein": klein},
             "tags_over": [[a, x, -y] for a, x, y in over]}

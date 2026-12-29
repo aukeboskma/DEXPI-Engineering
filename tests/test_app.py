@@ -252,3 +252,43 @@ def test_regelklep_met_bolle_kop(tmp_path):
         assert {q["naam"]: q["medium"] for q in p.poortlijst(k["id"])} == {"L": "product", "R": "product", "ACT": "signaal"}
         from dexpi_engineering.soorten import vak
         assert vak(k)[1] <= -9.9  # bolle kop hoort bij het onderdeel, dus ook aan te klikken
+
+
+def test_tankdak_en_monstername(tmp_path):
+    d = ezdxf.new()
+    for n in ("CP_Process", "CP_CIP", "CP_Item"):
+        d.layers.add(n)
+    vak = lambda naam, x0, y0, x1, y1: d.blocks.new(naam).add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True)
+    vak("FJ0200", -25, 0, 25, 60)
+    vak("FE0005", -2.5, -1.5, 2.5, 1.5)
+    vak("Ontluchting", -5, -5, 5, 5)
+    vak("Septum", -4, -.6, 4, .6)
+    vak("FG0007", -1.8, -1.8, 1.8, 1.8)
+    m = d.modelspace()
+    m.add_blockref("FJ0200", (0, 0))
+    m.add_blockref("FE0005", (0, 50))  # sproeibol binnenin
+    L = lambda laag, *p: m.add_lwpolyline(p, dxfattribs={"layer": laag})
+    L("CP_CIP", (0, 50), (0, 80))  # loopt binnenin door tot de sproeibol
+    L("CP_Process", (-3.7, 62.5), (0, 65), (3.7, 62.5))  # dakje: geen leiding
+    m.add_blockref("Ontluchting", (0, 95))
+    L("CP_CIP", (0, 80), (-20, 80))
+    for x in (-2.3, 2.3):  # twee wanden van één ontluchtingspijp
+        L("CP_CIP", (x, 60), (x, 79.9))
+        L("CP_CIP", (x, 79.9), (x, 90))
+    m.add_blockref("Septum", (34, 20))
+    m.add_blockref("FG0007", (27, 20))
+    L("CP_Process", (40, 0), (40, 45))  # leiding ligt dichterbij, maar de flens wijst naar de tank
+    m.add_text("MN900111", height=2.5, dxfattribs={"layer": "CP_Item", "insert": (30, 24)})
+    d.saveas(tmp_path / "9006_Tank_Rev1.dxf")
+    M = inlezen.verwerk({"pad": str(tmp_path / "9006_Tank_Rev1.dxf"), "nr": "9006", "titel": "x", "rev": 1, "naam": "x"}, {})
+    assert "fout" not in M, M
+    p = Project()
+    p.laad_sheet(M["kop"], M["items"], M["ports"], M["conns"], [], b"{}")
+    heel(p)
+    tank = next(i for i in p.items.values() if i["type"] == "tank")
+    assert {q["naam"]: q["medium"] for q in p.poortlijst(tank["id"])} == {"CIP": "cip", "ONTL": "overig", "R": "product"}
+    assert next(i for i in p.items.values() if i["blok"] == "FE0005")["type"] == "sproeier"
+    k = p.item("MN900111")
+    assert k["type"] == "monsterpunt"
+    c = p.conns[next(iter(p.aan[k["id"]]))]
+    assert tank["id"] in (c["a"], c["b"])

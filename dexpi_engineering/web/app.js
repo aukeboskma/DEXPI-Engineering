@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KLEUR = {product:'#2e7d32',cip:'#e08a00',water:'#1976d2',ijswater:'#0097a7',heetwater:'#c62828',accuwater:'#7b61c4',stoom:'#d81b60',lucht:'#607d8b',signaal:'#7cb342',overig:'#444'};
-const REP = {onderbreking:'Onderbreking gedicht',hoek:'Hoek dichtgemaakt',t_stuk:'T-stuk aangesloten',onderdeel:'Aangesloten op onderdeel',medium:'Op leiding met ander medium',apparaat:'Apparaat herkend',tekst:'Einde benoemd',dop:'Einde is een dop',afvoer:'Op afvoer aangesloten',lek:'Lekleiding',stuur:'Stuurleiding',dubbel:'Dubbel stukje weg',legenda:'Los lijntje weg',tekening:'Tekeningen gekoppeld'};
+const REP = {onderbreking:'Onderbreking gedicht',hoek:'Hoek dichtgemaakt',t_stuk:'T-stuk aangesloten',onderdeel:'Aangesloten op onderdeel',medium:'Op leiding met ander medium',apparaat:'Apparaat herkend',tekst:'Einde benoemd',dop:'Einde is een dop',monster:'Monsternamepunt aangesloten',afvoer:'Op afvoer aangesloten',lek:'Lekleiding',stuur:'Stuurleiding',dubbel:'Dubbel stukje weg',legenda:'Los lijntje weg',tekening:'Tekeningen gekoppeld'};
 let ST = null, SO = null, T = null, tek = {}, stap = null, tab = 'einden', lijst = [], keuze = null, stand = 'kies', zekerOok = false, tekNr = null, versie = '', achter = false;
 
 // ---------------------------------------------------------------- server

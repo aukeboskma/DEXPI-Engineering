@@ -19,7 +19,7 @@ from .project import Project, lijnpunt
 REDEN = {
     "onderbreking": "Leiding onderbroken getekend", "hoek": "Hoek sluit net niet aan", "t_stuk": "T-stuk sluit net niet aan",
     "onderdeel": "Leiding stopt net voor een onderdeel", "medium": "Leiding gaat over in ander medium", "apparaat": "Rechthoek herkend als apparaat",
-    "dop": "Einde is een dop", "tekst": "Leiding eindigt bij een tekst", "afvoer": "Leiding eindigt boven een afvoer", "lek": "Lekleiding van mixproof-klep", "stuur": "Stuurleiding naar aandrijving",
+    "monster": "Monsternamepunt aangesloten", "dop": "Einde is een dop", "tekst": "Leiding eindigt bij een tekst", "afvoer": "Leiding eindigt boven een afvoer", "lek": "Lekleiding van mixproof-klep", "stuur": "Stuurleiding naar aandrijving",
     "dubbel": "Dubbel getekend stukje weggehaald", "tekening": "Tekeningen aan elkaar gekoppeld", "extern": "Verwijst naar tekening die niet geladen is", "legenda": "Los lijntje weggehaald",
 }
 
@@ -310,6 +310,70 @@ class Herstel:
                 with self.doe("afvoer", "Aangesloten op afvoer", "hoog", f"De leiding eindigt {v[0]:.1f} mm boven een afvoer.", q):
                     self._naar_onderdeel(i, self.p.items[v[1]], x, y, c, "IN")
 
+    def monstername(self):
+        """septum aansluiten op leiding, leidinghuis of tank waar het naartoe wijst; monsterkraan op de afvoer eronder"""
+        p = self.p
+        for it in [i for i in self.symb if i["type"] == "monsterpunt" and not p.aan[i["id"]]]:
+            b = it["bb"]
+            cx, cy = midden(it)
+            kant = [((b[0], cy), (-1, 0)), ((b[2], cy), (1, 0))] if b[2] - b[0] >= b[3] - b[1] else [((cx, b[1]), (0, -1)), ((cx, b[3]), (0, 1))]
+            # staat er een flens aan één kant, dan is dat de aansluitkant
+            fl = [k for k in kant if any(bbafst(f, [*k[0], *k[0]]) < 3 for f in self.ctx.get("flens", []))]
+            kant = fl if len(fl) == 1 else kant
+            kand = []
+            for (x, y), (dx, dy) in kant:
+                straal = LineString([(x - dx * .5, y - dy * .5), (x + dx * 9, y + dy * 9)])
+                for o in self.symb:
+                    if o["type"] in ("meethuis", "tank", "vat", "wisselaar", "apparaat", "membraan") and straal.intersects(box(*o["bb"])):
+                        kand.append((straal.project(straal.intersection(box(*o["bb"])).representative_point()) if bbafst(o["bb"], [x, y, x, y]) == 0 else bbafst(o["bb"], [x, y, x, y]), 1, o["id"], x, y))
+                for _, c in p.bij(self.s, x + dx * 4.5, y + dy * 4.5, 5):
+                    q = straal.intersection(LineString(c["geom"]))
+                    if c["medium"] != "signaal" and not q.is_empty:
+                        q = q.representative_point()
+                        kand.append((math.hypot(q.x - x, q.y - y), 0, c["id"], x, y, q.x, q.y))
+            if not kand:
+                continue
+            k = min(kand)
+            wat = "leiding" if not k[1] else p.label(k[2])
+            with self.doe("monster", f"Monsternamepunt {it.get('tag') or ''} aangesloten op {wat}".replace("  ", " "), "hoog" if k[0] <= 6 else "middel", f"Het punt wijst recht naar deze {'leiding' if not k[1] else 'aansluiting'} ({k[0]:.1f} mm).", (k[3], k[4])):
+                if k[1]:
+                    o = p.items[k[2]]
+                    med = next((p.conns[c]["medium"] for c in sorted(p.aan[k[2]]) if o["type"] == "meethuis" and p.conns[c]["medium"] != "signaal"), "product")
+                    naar, pn = k[2], _poort(p, k[2], k[3], k[4], med, nieuw=True)
+                    q = p.ports[f"{k[2]}|{pn}"]
+                    ex, ey = q["x"], q["y"]
+                else:
+                    med, naar, pn = p.conns[k[2]]["medium"], _splits(p, k[2], k[5], k[6]), ""
+                    ex, ey = midden(p.items[naar])
+                p.zet("ports", {"item": it["id"], "naam": "M", "x": round(k[3], 2), "y": round(k[4], 2), "medium": med, "vrij": 0})
+                _leiding(p, it["id"], "M", naar, pn, med, [(k[3], k[4]), (ex, ey)], "auto")
+                _ruim(p, naar)
+        for it in [i for i in self.symb if i["type"] == "monster" and p.aan[i["id"]] and f"{i['id']}|P" not in p.ports]:
+            b = it["bb"]
+            t = min(((bbafst(o["bb"], b), o["id"]) for o in self.symb if o["type"] in ("tank", "vat", "meethuis")), default=(9, ""))
+            if t[0] <= 3:
+                o = p.items[t[1]]["bb"]
+                y = b[1] + min(2.5, (b[3] - b[1]) / 2)
+                x, x2 = (b[0], o[2]) if abs(b[0] - o[2]) < abs(b[2] - o[0]) else (b[2], o[0])
+                with self.doe("monster", f"{p.label(it['id'])} aangesloten op {p.label(t[1])}", "middel", f"De monsterkraan zit {t[0]:.1f} mm naast dit onderdeel.", (x, y)):
+                    pn = _poort(p, t[1], x2, y, "product", nieuw=True)
+                    q = p.ports[f"{t[1]}|{pn}"]
+                    p.zet("ports", {"item": it["id"], "naam": "P", "x": round(x, 2), "y": round(y, 2), "medium": "product", "vrij": 0})
+                    _leiding(p, it["id"], "P", t[1], pn, "product", [(x, y), (q["x"], q["y"])], "auto")
+                    _herken_standen(p, it["id"])
+        for it in [i for i in self.symb if i["type"] == "monster" and p.aan[i["id"]] and f"{i['id']}|UIT" not in p.ports]:
+            b = it["bb"]
+            a = min(((abs(o["bb"][1] - b[3]), o["id"]) for o in self.symb if o["type"] == "afvoer" and not p.aan[o["id"]] and -2.5 < o["bb"][1] - b[3] < 4
+                     and min(b[2], o["bb"][2]) - max(b[0], o["bb"][0]) > 1), default=None)
+            if a:
+                o = p.items[a[1]]
+                x, y = (max(b[0], o["bb"][0]) + min(b[2], o["bb"][2])) / 2, b[3]
+                with self.doe("monster", f"Uitloop van {p.label(it['id'])} op afvoer aangesloten", "hoog", "De afvoer staat direct onder de monsterkraan.", (x, y)):
+                    for i, n, yy in ((it["id"], "UIT", y), (a[1], "IN", o["bb"][1])):
+                        p.zet("ports", {"item": i, "naam": n, "x": round(x, 2), "y": round(yy, 2), "medium": "product", "vrij": 0})
+                    _leiding(p, it["id"], "UIT", a[1], "IN", "product", [(x, y), (x, o["bb"][1])], "auto")
+                    _herken_standen(p, it["id"])
+
     def teksten(self):
         for i, x, y, d, c in self.elk(signaal=True):
             t = min(((bbafst(t["bb"], [x, y, x, y]), t["text"]) for t in self.ctx["texts"] if bbafst(t["bb"], [x, y, x, y]) < 3), default=None)
@@ -424,6 +488,7 @@ class Herstel:
         self.rechthoeken()
         self.t_stukken(1.5, True)
         self.bij_onderdeel()
+        self.monstername()
         self.doppen()
         self.t_vooruit()
         self.opruimen()
@@ -609,9 +674,9 @@ def richtingen(p: Project) -> int:
                     q.append(kk)
     verspreid()
     for (i, po), l in list(kant.items()):
-        if p.items[i]["type"] in ("tank", "vat") and po[:1] in ("B", "O"):
+        if p.items[i]["type"] in ("tank", "vat") and (po[:1] in ("B", "O") or po.startswith("CIP")):
             for ci, e in l:
-                zet(ci, e, 1 if po[0] == "B" else -1, "aanname")
+                zet(ci, e, -1 if po[0] == "O" else 1, "aanname")
     verspreid()
     n = 0
     for ci, c in p.conns.items():

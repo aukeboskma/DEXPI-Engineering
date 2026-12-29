@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.0.2 (29-12-2026)
+
+- Tanks: het dakje van kleine schuine lijntjes boven op een tank is geen leiding meer. De CIP-aansluiting bovenop heet nu poort CIP.
+- Een ontluchtingspijp die met twee lijnen getekend is, is één aansluiting (poort ONTL).
+- Het sproeisymbool binnen in een tank is een sproeibol en geen slang.
+- Monstername: het MN-nummer komt op het monsternamepunt. Een septum wordt aangesloten op de leiding of tank waar het naartoe wijst, ook als het met losse lijntjes getekend is.
+- Monsterkranen hebben poorten P, CIP, LUCHT en UIT, met standen, en zitten vast aan de afvoer eronder.
+
 ## 1.0.1 (28-12-2026)
 
 - Regelkleppen: blok met huis en bolle kop wordt herkend (werd overgeslagen). De bolle kop hoort nu bij de klep en is aan te klikken; het stuursignaal zit op poort ACT.

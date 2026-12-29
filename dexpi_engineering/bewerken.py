@@ -135,8 +135,10 @@ def _poort(p: Project, i: str, x: float, y: float, medium: str | None, naam: str
     b = it["bb"]
     px, py = min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3])
     z = "aansl" if it["type"] in ("verwijzing", "lekpunt") else _zijde(b, x, y)
+    zijde = z
+    z = S.poortnaam(it["type"], z, medium)
     if b[0] < px < b[2] and b[1] < py < b[3]:
-        px, py = {"L": (b[0], py), "R": (b[2], py), "B": (px, b[1]), "O": (px, b[3])}.get(z, (px, py))
+        px, py = {"L": (b[0], py), "R": (b[2], py), "B": (px, b[1]), "O": (px, b[3])}.get(zijde, (px, py))
     naam = _vrije_naam(p, i, z)
     p.zet("ports", {"item": i, "naam": naam, "x": round(px, 2), "y": round(py, 2), "medium": medium, "vrij": 0})
     return naam

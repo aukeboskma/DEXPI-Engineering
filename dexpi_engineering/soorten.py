@@ -60,6 +60,17 @@ def vak(it: dict) -> list[float]:
     return [min(b[0], k[0]), min(b[1], k[1]), max(b[2], k[2]), max(b[3], k[3])] if k else list(b)
 
 
+def poortnaam(type_: str, zijde: str, medium: str | None) -> str:
+    """naam die zegt waar de poort voor is, als dat duidelijk is; anders de zijde (L, R, B of O)"""
+    if type_ in ("tank", "vat") and zijde == "B" and medium == "cip":
+        return "CIP"
+    if type_ == "monster":
+        if medium in ("cip", "lucht"):
+            return medium.upper()
+        return "UIT" if zijde == "O" else "P"
+    return zijde
+
+
 def cat(t: str) -> str:
     return TYPES[t][0] if t in TYPES else t
 
@@ -109,9 +120,9 @@ _b("drukregelaar", "FK0109")
 _b("regelklep", "FK0063", "FK0032", "Fk0032", "FK0106", "VALREGS", "Fk0120")
 _b("magneet", "Fk0034")
 _b("monster", "FK0072", "FK0113", "sampling valve auto")
-_b("filter", "FE0006", "sterielfilter", "Filter", "Microport")
+_b("filter", "FE0006", "sterielfilter", "Filter")
 _b("condenspot", "FE0009", "GENSTM")
-_b("monsterpunt", "Septum", "MN", "sampling")
+_b("monsterpunt", "Septum", "MN", "sampling", "Microport")
 _b("slang", "FE0005", "compensator")
 _b("meethuis", "Varivent", "HALVE VARIVENT")
 _b("ontluchting", "Ontluchting")
@@ -140,6 +151,7 @@ _b("filter", "phi_12568160340")
 ZITTINGBLOK = {"FK0039", "FK0076"}
 # bolle kop boven een klep: hoort bij het klephuis eronder
 AANDRIJVING = {"FK0115", "VALACTM", "VALACTP", "FK0040", "FK0013"}
+FLENS = {"FG0006", "FG0007"}  # aansluitstukje tussen monsternamepunt en tank of leiding
 PIJLEN = {"F00001", "FO0001", "FO0029", "Fo0029"}
 
 
@@ -174,7 +186,7 @@ def herken(blok: str, attrs: dict[str, str], eigen: dict[str, str] | None = None
 
 
 # ---------------------------------------------------------------- tags
-HULPPOORT = {"LEK", "LEK2", "ACT"}  # geen proceskant
+HULPPOORT = {"LEK", "LEK2", "ACT", "LUCHT"}  # geen proceskant
 TAG = re.compile(r"m?[A-Z]{1,5}\d{6}[A-Z]?|CF\d{4}")
 TAG_LOS = re.compile(r"m?[A-Z]{1,5}\d{5,8}[A-Z]?")
 INSTR_TAGS = set("MFT LC TE TT PT PI LT FS FT BS BZ LSHH LSLL LSH LSL mFT SC QT AT CT DT LS TS PS FI TI LI QE FE TSH PSH PSL GS ZS".split())
@@ -231,7 +243,10 @@ def standen(type_: str, poorten: list[dict], doorgang: list[list[str]] | None = 
     if type_ in ("veiligheid",):
         return {"dicht": [], "afblazen": alle}
     if type_ == "monster":
-        return {"dicht": alle if len(proc) > 1 else [], "monster": alle}
+        uit = [n for n in proc if n.startswith("UIT")]
+        if not uit:
+            return {"dicht": [], "monster nemen": alle}
+        return {"dicht": [], "monster nemen": [[n, *uit] for n in proc if n.startswith("P")][:1], "reinigen": [[n, *uit] for n in proc if n.startswith("CIP")][:1]}
     if type_ in ("afvoer", "tank", "vat", "lekbak"):
         return {"altijd": alle}
     if type_ == "tankwagen":
