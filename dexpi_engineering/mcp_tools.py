@@ -69,6 +69,8 @@ def onderdeel_info(p: Project, i: str) -> dict:
         r["verbonden_met"] = buren(p, i)
         if s := werklijst.sensoren(p, i):
             r["sensoren"] = s
+    if it["type"] == "verwijzing" and (v := werklijst.vlaggen(p, it["sheet"])[i])["status"] != "gekoppeld":
+        r["niet_gekoppeld"] = {"reden": v["tekst"], "kandidaten": v.get("kand", [])}
     if it["type"] == "instrument":
         r["soort"] = S.sensornaam(it.get("tag"), it.get("functies"))
         r["meet_aan"] = {"item": it["meet"], "naam": p.label(it["meet"])} if it.get("meet") else {"punt_op_leiding": it["meet_xy"]} if it.get("meet_xy") else None

@@ -92,6 +92,41 @@ def volgend(p: Project, eind: str) -> str:
     return ""
 
 
+def vlaggen(p: Project, sheet: str | None = None) -> dict[str, dict]:
+    """Per vlag naar een andere tekening of hij gekoppeld is, en zo niet: waarom niet en wat er het beste bij past."""
+    from .herstel import _circuits, _woorden, kopieen
+    alle = [i for i in p.items.values() if i["type"] == "verwijzing"]
+    kopie, uit = kopieen(p), {}
+    vast = {i["id"] for i in alle if any(not p.conns[c]["geom"] for c in p.aan[i["id"]])}
+    ref = lambda i: i.get("ref") or {}
+    med = lambda i: {p.conns[c]["medium"] for c in p.aan[i["id"]] if p.conns[c]["geom"]}
+    for i in alle:
+        if sheet and i["sheet"] != sheet:
+            continue
+        r, t = ref(i), ref(i).get("tekening")
+        if i["id"] in vast:
+            uit[i["id"]] = {"status": "gekoppeld", "tekst": ""}
+            continue
+        if i["id"] in kopie:
+            uit[i["id"]] = {"status": "kopie", "tekst": "Dit schema staat dubbel op de tekening. Deze vlag hoort bij de oude kopie en telt niet mee."}
+            continue
+        if t and t not in p.sheets:
+            uit[i["id"]] = {"status": "ontbreekt", "tekst": f"Tekening {t} is niet ingeladen. Zet je die erbij, dan wordt de koppeling vanzelf gezocht."}
+            continue
+        k, wc, wn = [], _circuits(r.get("naam")), _woorden(r.get("naam"))
+        for o in alle:
+            q = ref(o)
+            if o["sheet"] == i["sheet"] or o["id"] in kopie:
+                continue
+            a = _woorden(q.get("naam"))
+            punt = 4 * bool(r.get("code") and r["code"] == q.get("code")) + 2 * (o["sheet"] == t) + 2 * (q.get("tekening") == i["sheet"]) + 3 * bool(wc & _circuits(q.get("naam"))) + len(a & wn) / max(1, len(a | wn)) + (med(i) == med(o)) - (o["id"] in vast)
+            if punt >= 4:
+                k.append((-punt, o["id"]))
+        uit[i["id"]] = {"status": "los" if t and t != i["sheet"] else "geen", "tekst": f"Verwijst naar {t}, maar daar is geen passende vlag gevonden." if t and t != i["sheet"] else "Op de vlag staat geen andere tekening.",
+                        "kand": [{"item": o, "sheet": p.items[o]["sheet"], "naam": p.label(o)} for _, o in sorted(k)[:5]]}
+    return uit
+
+
 def controle(p: Project, sheet: str | None = None) -> list[dict]:
     """dingen die waarschijnlijk niet kloppen"""
     r = []
@@ -104,6 +139,7 @@ def controle(p: Project, sheet: str | None = None) -> list[dict]:
     def zet(i, soort, tekst):
         x, y = midden(i)
         r.append({"item": i["id"], "sheet": i["sheet"], "x": x, "y": y, "soort": soort, "tekst": tekst, "label": p.label(i["id"])})
+    vl = vlaggen(p, sheet)
     for i in src:
         if i.get("gezien"):
             continue
@@ -123,10 +159,8 @@ def controle(p: Project, sheet: str | None = None) -> list[dict]:
             zet(i, "Sensor niet gekoppeld", f"{S.sensornaam(i.get('tag'), i.get('functies'))}. Wijs aan waar hij meet.")
         if i.get("tag") and len(dub.get(i["tag"], ())) > 1 and i["type"] in S.TYPES:
             zet(i, "Dubbele tag", f"{i['tag']} staat ook op " + ", ".join(o["sheet"] for o in dub[i["tag"]] if o["id"] != i["id"]))
-        if i["type"] == "verwijzing" and not any(not p.conns[c]["geom"] for c in p.aan[i["id"]]):
-            t = (i.get("ref") or {}).get("tekening")
-            if t and t in p.sheets and t != i["sheet"]:
-                zet(i, "Verwijzing niet gekoppeld", f"Verwijst naar {t}, maar daar is geen passende vlag gevonden.")
+        if i["type"] == "verwijzing" and vl[i["id"]]["status"] == "los":
+            zet(i, "Verwijzing niet gekoppeld", vl[i["id"]]["tekst"])
     return sorted(r, key=lambda e: (e["soort"], e["sheet"], e["label"]))
 
 

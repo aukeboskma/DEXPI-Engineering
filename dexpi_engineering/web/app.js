@@ -1,6 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VLAG = {gekoppeld:'#d3efd6', los:'#ffd9a8', geen:'#eceff1', ontbreekt:'#eceff1', kopie:'#eceff1'};  // vlaggen naar andere tekeningen
 let KLEUR = {};  // medium -> kleur, komt van het programma
 const REP = {onderbreking:'Onderbreking gedicht',hoek:'Hoek dichtgemaakt',t_stuk:'T-stuk aangesloten',onderdeel:'Aangesloten op onderdeel',medium:'Op leiding met ander medium',apparaat:'Apparaat herkend',tekst:'Einde benoemd',dop:'Einde is een dop',monster:'Monsternamepunt aangesloten',sensor:'Sensor gekoppeld',afvoer:'Op afvoer aangesloten',lek:'Lekleiding',stuur:'Stuurleiding',dubbel:'Dubbel stukje weg',legenda:'Los lijntje weg',tekening:'Tekeningen gekoppeld'};
 let ST = null, SO = null, T = null, tek = {}, stap = null, tab = 'einden', lijst = [], keuze = null, stand = 'kies', zekerOok = false, tekNr = null, versie = '', achter = false;
@@ -139,7 +140,7 @@ async function laadTekening(s, zelfde) {
   const [m, a] = await Promise.all([api('tekening/' + s), tek[s + ST.project.naam] || api('tekens/' + s)]);
   if (!zelfde || !tek[s + ST.project.naam]) { tek = {[s + ST.project.naam]: a}; achterGrond(a); }
   tekNr = s;
-  T = {kop:m.kop, items:new Map(m.items.map(i => [i.id, i])), ports:new Map(), conns:new Map(m.conns.map(c => [c.id, c])), aan:new Map(), naar:m.naar, nieuw:new Map(m.nieuw.map(c => [c.id, c]))};
+  T = {kop:m.kop, items:new Map(m.items.map(i => [i.id, i])), ports:new Map(), conns:new Map(m.conns.map(c => [c.id, c])), aan:new Map(), naar:m.naar, vlag:m.vlaggen, nieuw:new Map(m.nieuw.map(c => [c.id, c]))};
   const med = new Set(m.conns.map(c => c.medium)); $('#lmedia').innerHTML = Object.entries(SO.media).filter(([k]) => med.has(k)).map(([k, v]) => `<div><i style="background:${KLEUR[k]}"></i>${esc(v)}</div>`).join('');
   for (const p of m.ports) { if (!T.ports.has(p.item)) T.ports.set(p.item, []); T.ports.get(p.item).push(p); }
   for (const l of T.ports.values()) l.sort((a, b) => a.naam < b.naam ? -1 : 1);
@@ -178,6 +179,7 @@ function schets() {
   const [x0, y0] = naarW(-20, -20), [x1, y1] = naarW(r.width + 20, r.height + 20), zicht = b => b[2] >= x0 && b[0] <= x1 && b[3] >= y0 && b[1] <= y1;
   g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, r.width, r.height);
   g.setTransform(d * Z.k, 0, 0, d * Z.k, d * Z.x, d * Z.y); g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const i of T.items.values()) if (i.type === 'verwijzing' && zicht(i.bb)) { g.fillStyle = VLAG[T.vlag[i.id]?.status] || '#fff'; g.fillRect(i.bb[0], i.bb[1], i.bb[2] - i.bb[0], i.bb[3] - i.bb[1]); }
   g.lineWidth = Math.max(.15, px * .8); g.strokeStyle = '#cfd5da'; if (bg.lijn) g.stroke(bg.lijn);
   g.strokeStyle = '#5b6670'; if (bg.sym) g.stroke(bg.sym);
   const st = keuze?.soort === 'conn' ? streng(keuze.id) : keuze?.soort === 'item' && !KNOOP(T.items.get(keuze.id)?.type) ? new Set() : new Set();
@@ -412,8 +414,9 @@ function pOnderdeel(P, i) {
   if (!t) { // instrument, verwijzing
     if (i.type === 'instrument') return pSensor(P, i);
     P.innerHTML = `${terug()}<h2>${esc(label(i))}</h2><p class="zacht">${esc(SO.intern[i.type])}</p>
-    ${i.type === 'verwijzing' ? `<h3>Loopt door naar</h3>${nr.map(n => `<p><button class="link" data-spring="${esc(n.item)}">${esc(n.sheet)}: ${esc(n.naam)}</button> <button class="weg" data-los="${esc(n.id)}">Losmaken</button></p>`).join('') || '<p>Nog niet gekoppeld.</p>'}<label class="veld">Koppelen aan een vlag op een andere tekening<input id="f-vlag" placeholder="Zoek op code of naam"></label><div id="vlaguit"></div>` : `<label class="veld">Tag<input id="f-tag" value="${esc(i.tag)}"></label>`}`;
+    ${i.type === 'verwijzing' ? `<h3>Loopt door naar</h3>${nr.map(n => `<p><button class="link" data-spring="${esc(n.item)}">${esc(n.sheet)}: ${esc(n.naam)}</button> <button class="weg" data-los="${esc(n.id)}">Losmaken</button></p>`).join('') || `<p>${esc(T.vlag[i.id]?.tekst || 'Nog niet gekoppeld.')}</p>${(T.vlag[i.id]?.kand || []).length ? '<h3>Past misschien</h3>' + T.vlag[i.id].kand.map(k => `<button class="kand" data-vk="${esc(k.item)}"><b>${esc(k.sheet)}</b><span>${esc(k.naam)}</span></button>`).join('') : ''}`}<label class="veld">Koppelen aan een vlag op een andere tekening<input id="f-vlag" placeholder="Zoek op code of naam"></label><div id="vlaguit"></div>` : `<label class="veld">Tag<input id="f-tag" value="${esc(i.tag)}"></label>`}`;
     zetTerug(); if ($('#f-tag')) $('#f-tag').onchange = e => doe('wijzig', {item:i.id, tag:e.target.value});
+    P.querySelectorAll('[data-vk]').forEach(b => b.onclick = () => doe('verbind', {van:{item:i.id}, naar:{item:b.dataset.vk}}));
     P.querySelectorAll('[data-spring]').forEach(b => b.onclick = prob(() => springNaar(nr.find(n => n.item === b.dataset.spring)))); P.querySelectorAll('[data-los]').forEach(b => b.onclick = () => doe('verwijder_leiding', {leiding:b.dataset.los}));
     if ($('#f-vlag')) $('#f-vlag').oninput = prob(async e => { const q = e.target.value; const l = q.length > 1 ? (await api('werk/zoek?q=' + encodeURIComponent(q))).filter(x => x.soort.startsWith('Verwijzing') && x.sheet !== tekNr) : []; $('#vlaguit').innerHTML = l.slice(0, 15).map(x => `<button class="kand" data-x="${esc(x.id)}"><b>${esc(x.sheet)}</b><span>${esc(x.naam)}</span></button>`).join(''); $$('#vlaguit [data-x]').forEach(b => b.onclick = () => doe('verbind', {van:{item:i.id}, naar:{item:b.dataset.x}})); });
     return;
@@ -507,6 +510,6 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 prob(async () => {
   SO = await api('soorten'); KLEUR = SO.kleur; await status();
   $('#nieuwtype').innerHTML = Object.entries(SO.types).filter(([k]) => k !== 'onbekend').map(([k, v]) => `<option value="${k}">${esc(v.naam)}</option>`).join('');
-  $('#legenda').innerHTML = '<details><summary>Kleuren</summary><div><i class="rond"></i> open einde</div>' + '<div id="lmedia"></div>' + '<div><i style="background:#8e24aa"></i>sensor meet hier</div></details>';
+  $('#legenda').innerHTML = '<details><summary>Kleuren</summary><div><i class="rond"></i> open einde</div>' + '<div id="lmedia"></div>' + `<div><i style="height:10px;background:${VLAG.gekoppeld}"></i>vlag gekoppeld</div><div><i style="height:10px;background:${VLAG.los}"></i>vlag nog los</div><div><i style="height:10px;background:${VLAG.ontbreekt}"></i>vlag naar iets buiten het project</div>` + '<div><i style="background:#8e24aa"></i>sensor meet hier</div></details>';
   zetStand('kies'); naarStap(ST.project?.tekeningen.length ? 'nakijken' : 'inladen'); luister();
 })();

@@ -1,5 +1,6 @@
 """Tests op een zelfgemaakte tekening; er zit geen fabrieksdata in de repository."""
 import asyncio
+import collections
 import json
 import shutil
 
@@ -492,3 +493,36 @@ def test_aantal_poorten_in_dexpi(p, tmp_path):
     assert poorten() == "TwoPortValve"
     D("wijzig", item=k, type="mixproof")
     assert poorten() == "FourPortValve"
+
+
+def test_koppelen_tussen_tekeningen():
+    from dexpi_engineering import herstel
+    p = Project()
+    n = [0]
+
+    def vlag(s, y, naam, med="cip", x=0, **ref):
+        n[0] += 1
+        i, e = f"{s}:V{n[0]}", f"{s}:E{n[0]}"
+        items[s] += [{"id": i, "sheet": s, "type": "verwijzing", "tag": None, "bb": [x, y, x + 10, y + 5], "opm": "", "ref": {"code": None, "tekening": None, "naam": naam, "richting": None, **ref}},
+                     {"id": e, "sheet": s, "type": "eind", "tag": None, "bb": [x + 30, y, x + 30, y], "opm": ""}]
+        conns[s].append({"id": f"{s}:C{n[0]}", "sheet": s, "a": i, "ap": "", "b": e, "bp": "", "medium": med, "dir": 0, "dirbron": "", "geom": [[x + 10, y], [x + 30, y]], "bron": "dxf"})
+        return i
+    items, conns = collections.defaultdict(list), collections.defaultdict(list)
+    # verdeelschema 9011 met zes circuits, en daaronder een oude kopie zonder codes
+    nieuw = [vlag("9011", 10 * k, f"9011-0{k} / Tank {k}", code="C1F" if k < 4 else f"C{k}X", tekening="9101", circuit=f"9011-0{k}", doel_tag=f"PV90{k}048") for k in range(1, 7)]
+    oud = [vlag("9011", 1000 + 10 * k, f"9011-0{k} / Tank {k}", tekening="9101", circuit=f"9011-0{k}", doel_tag=f"PV90{k}048") for k in range(1, 7)]
+    plus, min_ = vlag("9011", 80, "CIP+ 9011 / CIP set 9001", code="C1A", tekening="9001", circuit="CIP+ 9011"), vlag("9011", 90, "CIP- 9011 / CIP set 9001", code="C1B", tekening="9001", circuit="CIP- 9011")
+    # op de set hebben aanvoer en retour per ongeluk dezelfde code
+    set_min, set_plus = vlag("9001", 0, "CIP-9011 / CIP-verdeelschema", code="C1A", tekening="9011"), vlag("9001", 10, "CIP+ 9011 / CIP-verdeelschema", code="C1A")
+    deel = vlag("9101", 0, "CIP+ 9011-01/-03 / CIP-verdeelschema", code="C1F", tekening="9011")
+    rest = [vlag("9101", 10 * k, f"CIP+ 9011-0{k}", code=f"C{k}X", tekening="9011") for k in range(4, 7)]
+    weg = vlag("9101", 200, "Stoom", med="stoom", tekening="9300")
+    for s in items:
+        p.laad_sheet({"id": s, "titel": "Proef", "rev": 1, "bestand": s, "extent": [0, 0, 1, 1]}, items[s], [], conns[s], [], b"{}")
+    herstel.koppel_tekeningen(p)
+    paren = {frozenset((c["a"], c["b"])) for c in p.conns.values() if not c["geom"]}
+    assert paren == {frozenset(q) for q in [(plus, set_plus), (min_, set_min), *((v, deel) for v in nieuw[:3]), *zip(nieuw[3:], rest)]}
+    st = werklijst.vlaggen(p)
+    assert {st[i]["status"] for i in oud} == {"kopie"} and st[weg]["status"] == "ontbreekt" and st[deel]["status"] == "gekoppeld"
+    # nog een keer koppelen verandert niets
+    assert herstel.koppel_tekeningen(p) == 0

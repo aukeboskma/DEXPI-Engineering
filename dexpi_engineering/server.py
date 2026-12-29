@@ -200,7 +200,7 @@ def maak(app: App, mcp=None, sleutel: str | None = None) -> Starlette:
                 if c["status"] == "nieuw" and c["sheet"] == s:
                     nieuw[c["id"]] = {k: c[k] for k in ("id", "wie", "op", "titel", "reden", "zeker", "plek")}
             return {"versie": p.versie, "kop": p.sheets[s], "items": [{**p.items[i], "wat": S.sensornaam(p.items[i].get("tag"), p.items[i].get("functies"))} if p.items[i]["type"] == "instrument" else p.items[i] for i in ids], "ports": [p.ports[q] for i in ids for q in p.poorten[i]],
-                    "conns": [c for c in p.conns.values() if c["sheet"] == s], "naar": naar, "nieuw": list(nieuw.values())}
+                    "conns": [c for c in p.conns.values() if c["sheet"] == s], "naar": naar, "vlaggen": werklijst.vlaggen(p, s), "nieuw": list(nieuw.values())}
 
     def tekens(req, b):
         return Response(app.project.tekens(req.path_params["s"]), media_type="application/json", headers={"Cache-Control": "no-cache"})

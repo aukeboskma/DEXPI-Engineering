@@ -604,11 +604,70 @@ def _circuits(t):
     return uit
 
 
+def kopieen(p: Project) -> set[str]:
+    """Vlaggen in een oude kopie van hetzelfde schema, onder of boven het echte schema op dezelfde tekening.
+
+    Het echte schema is dat waarvan de codes ook op de andere tekeningen staan."""
+    codes, per, uit = collections.defaultdict(set), collections.defaultdict(list), set()
+    for i in p.items.values():
+        if i["type"] == "verwijzing":
+            per[i["sheet"]].append(i)
+            if (i.get("ref") or {}).get("code"):
+                codes[i["sheet"]].add(i["ref"]["code"].upper())
+    y = lambda i: midden(i)[1]
+    for l in per.values():
+        slot = collections.defaultdict(list)
+        for i in l:
+            r = i.get("ref") or {}
+            if r.get("circuit"):
+                slot[r["circuit"], r.get("doel_tag") or r.get("naam")].append(i)
+        paren = [sorted(g, key=y) for g in slot.values() if len(g) == 2]
+        paren = [g for g in paren if y(g[1]) - y(g[0]) > 100]
+        if len(paren) < 4:
+            continue
+        lo, hi = max(y(g[0]) for g in paren), min(y(g[1]) for g in paren)
+        if hi <= lo:
+            continue
+        # de grens ligt in het grootste gat tussen de twee schema's
+        ys = sorted({v for v in map(y, l) if lo <= v <= hi})
+        _, grens = max((b - a, (a + b) / 2) for a, b in zip(ys, ys[1:]))
+        deel = [[i for i in l if y(i) < grens], [i for i in l if y(i) > grens]]
+        n = [sum((i["ref"].get("code") or "?").upper() in codes[i["ref"].get("tekening")] for i in d) for d in deel]
+        if n[0] != n[1]:
+            uit |= {i["id"] for i in deel[n[0] > n[1]]}
+    return uit
+
+
+def _vlaggen_bij(p: Project, start: str, kleppen: int = 3) -> list[str]:
+    """vlaggen die vanaf dit onderdeel over dezelfde tekening te bereiken zijn, dichtstbijzijnde eerst"""
+    gezien, q, uit = {start: 0}, [(0, start)], []
+    while q:
+        d, x = heapq.heappop(q)
+        if d > gezien[x]:
+            continue
+        t = p.items[x]["type"]
+        if t == "verwijzing" and x != start:
+            uit.append(x)
+            continue
+        if x != start and S.cat(t) == "apparaat":
+            continue
+        for ci in sorted(p.aan[x]):
+            c = p.conns[ci]
+            if not c["geom"] or c["medium"] == "signaal":
+                continue
+            y = c["b"] if c["a"] == x else c["a"]
+            w = d + (p.items[y]["type"] not in ("knoop", "verwijzing"))
+            if w <= kleppen and w < gezien.get(y, 99):
+                gezien[y] = w
+                heapq.heappush(q, (w, y))
+    return uit
+
+
 def koppel_tekeningen(p: Project):
     """verwijzingen tussen tekeningen aan elkaar koppelen; opnieuw te draaien, bestaande koppelingen blijven"""
-    V = []
+    V, kopie = [], kopieen(p)
     for it in p.items.values():
-        if it["type"] == "verwijzing":
+        if it["type"] == "verwijzing" and it["id"] not in kopie:
             r = it.get("ref") or {}
             pijl = None
             for c in p.aan[it["id"]]:
@@ -616,7 +675,7 @@ def koppel_tekeningen(p: Project):
                 if d["geom"] and abs(d["dir"]) == 1:
                     pijl = "in" if (d["a"] == it["id"]) == (d["dir"] == 1) else "uit"
             V.append({"id": it["id"], "s": it["sheet"], "code": (r.get("code") or "").upper() or None, "dwg": r.get("tekening"), "naam": r.get("naam") or "", "vlag": r.get("richting"),
-                      "pijl": pijl, "cip": r.get("circuit")})
+                      "pijl": pijl, "cip": r.get("circuit"), "doel": r.get("doel_tag"), "med": {p.conns[c]["medium"] for c in p.aan[it["id"]] if p.conns[c]["geom"]}})
     V.sort(key=lambda v: v["id"])
     af = {i["id"] for i in p.items.values() if i["type"] == "verwijzing" and any(not p.conns[c]["geom"] for c in p.aan[i["id"]])}
     # door de gebruiker losgemaakte koppelingen niet opnieuw leggen
@@ -646,6 +705,13 @@ def koppel_tekeningen(p: Project):
                 p.pas("conns", i, dir=1, dirbron="verwijzing")
         n += 1
     vrij = lambda v: v["id"] not in af
+    # hoofdleiding tussen een CIP-set en zijn verdeelschema: 'CIP+ 9011' hoort bij 'CIP+ 9011', en niet bij de retour
+    hoofd = lambda v: (m := re.match(r"CIP ?([+-]) ?(\d{4})(?![\d-])", v["naam"])) and m.groups()
+    for c in V:
+        if vrij(c) and c["dwg"] in heeft and c["dwg"] != c["s"] and (h := hoofd(c)) and h[1] == c["s"]:
+            k = [o for o in V if vrij(o) and o["s"] == c["dwg"] and hoofd(o) == h]
+            if len(k) == 1:
+                koppel(c, k[0], "hoog" if k[0]["code"] == c["code"] else "middel", f"Beide vlaggen heten CIP{h[0]} {h[1]}.")
     for c in V:
         if vrij(c) and c["code"] and c["dwg"] in heeft and c["dwg"] != c["s"]:
             k = [o for o in V if vrij(o) and o["s"] == c["dwg"] and o["code"] == c["code"] and o["id"] != c["id"] and o["dwg"] in (c["s"], None, o["s"])]
@@ -688,6 +754,40 @@ def koppel_tekeningen(p: Project):
             for a in cip:
                 if vrij(a) and a["s"] == c["dwg"] and _circuits(a["cip"]) & w:
                     koppel(a, c, "middel", f"Zelfde CIP-circuit {', '.join(sorted(_circuits(a['cip']) & w))}.", beide=False)
+    # één vlag kan bij meer vlaggen horen: een CIP-leiding die op de andere tekening naar meerdere tanks gaat
+    for c in V:
+        if vrij(c) and c["code"] and c["dwg"] in heeft and c["dwg"] != c["s"]:
+            k = [o for o in V if o["s"] == c["dwg"] and o["code"] == c["code"] and (o["dwg"] == c["s"] or not o["dwg"] and "cip" in o["med"])]
+            if len(k) == 1 and ("cip" in c["med"]) == ("cip" in k[0]["med"]):
+                koppel(c, k[0], "hoog" if k[0]["dwg"] else "middel", f"Zelfde code {c['code']}. Deze leiding gaat naar meer plekken en deelt daarom één vlag op tekening {c['dwg']}.")
+    # de vlag noemt de klep waar hij uitkomt
+    per_tag = collections.defaultdict(list)
+    for i in p.items.values():
+        if i.get("tag") and i["type"] in S.TYPES:
+            per_tag[i["tag"]].append(i)
+    vlag = {v["id"]: v for v in V}
+    for c in V:
+        if vrij(c) and c["doel"] and len(d := [i for i in per_tag[c["doel"]] if i["sheet"] != c["s"]]) == 1:
+            wc = _circuits(c["cip"])
+            for o in (vlag[x] for x in _vlaggen_bij(p, d[0]["id"]) if x in vlag):
+                if o["dwg"] == c["s"] and (wc & _circuits(o["naam"]) if wc else vrij(o) and "cip" not in o["med"]):
+                    koppel(c, o, "middel", f"De vlag noemt {c['doel']}; die zit op tekening {o['s']} aan deze vlag" + (" en het CIP-circuit is hetzelfde." if wc else "."))
+                    # aanvoer en retour staan samen getekend: de andere van het paar hoort dan bij de andere vlag
+                    if not wc:
+                        naam = lambda v: v["naam"].split(" / ")[0].lower()
+                        naast = {p.conns[q][e] for q in p.aan[c["id"]] for e in "ab"}
+                        naast |= {p.conns[q][e] for x in list(naast) if p.items[x]["type"] == "knoop" for q in p.aan[x] for e in "ab"}
+                        k1 = [v for v in V if vrij(v) and v["id"] in naast and naam(v) == naam(c)]
+                        k2 = [v for v in V if vrij(v) and v["s"] == o["s"] and v["dwg"] == c["s"] and v["naam"] == o["naam"] and v["med"] == o["med"]]
+                        if len(k1) == len(k2) == 1:
+                            koppel(k1[0], k2[0], "middel", f"Hoort als paar bij {c['code'] or 'de vlag ernaast'}: aanvoer en retour.")
+                    break
+    # een code die maar twee keer voorkomt, bij hetzelfde medium
+    for c in V:
+        if vrij(c) and c["code"] and len(c["code"]) > 2:
+            k = [o for o in V if o["code"] == c["code"] and o["id"] != c["id"]]
+            if len(k) == 1 and vrij(k[0]) and k[0]["s"] != c["s"] and c["med"] and c["med"] == k[0]["med"] and "cip" not in c["med"]:
+                koppel(c, k[0], "middel", f"Code {c['code']} staat maar op twee vlaggen, met hetzelfde medium. Het tekeningnummer op de vlag klopt niet.")
     return n
 
 

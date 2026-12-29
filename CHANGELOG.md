@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.4.0 (29-12-2026)
+
+- Meer koppelingen tussen tekeningen. Een vlag kan nu bij meer vlaggen horen, bijvoorbeeld een CIP-leiding die naar meerdere tanks gaat. Er wordt ook gezocht op de klep die op de vlag staat, op aanvoer en retour als paar, en op codes die maar twee keer voorkomen.
+- CIP+ en CIP- van een CIP-set worden niet meer verwisseld.
+- Staat hetzelfde schema dubbel op een tekening, dan telt alleen het schema waarvan de codes op de andere tekeningen staan.
+- Vlaggen hebben een kleur: groen is gekoppeld, oranje is nog los, grijs gaat naar iets buiten het project.
+- Bij een losse vlag staat waarom hij los is, met vlaggen die misschien passen. De AI ziet dat ook.
+
 ## 1.3.1 (29-12-2026)
 
 - Een open U onder lekvrije kleppen, met één afvoer eronder, is nu een lekbak. De afvoer zit eraan vast en er zijn geen open einden meer. Bij de lekbak staat van welke kleppen hij lekkage opvangt.
