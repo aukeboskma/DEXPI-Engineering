@@ -22,7 +22,7 @@ Elke wijziging is meteen opgeslagen en wordt door een mens nagekeken. Verzin noo
 
 
 def _kort_leiding(p: Project, c: dict, van: str | None = None) -> dict:
-    r = {"leiding": c["id"], "medium": c["medium"]}
+    r = {"leiding": c["id"], "medium": c["medium"], **({"medium_afgeleid": True} if c.get("mlaag") else {})}
     for e in ("a", "b"):
         if c[e] != van:
             i = p.items[c[e]]
@@ -221,7 +221,9 @@ def maak(app, naam: str = "AI"):
 
     @tool(schrijf)
     def zet_leiding(leiding: str, reden: str, medium: str | None = None, richting: int | None = None, dn: str | None = None, leidingnummer: str | None = None) -> Any:
-        """Eigenschappen van een leiding tot aan het volgende onderdeel of T-stuk. richting: 1 = a naar b, -1 = andersom, 2 = beide, 0 = onbekend."""
+        """Eigenschappen van een leiding tot aan het volgende onderdeel of T-stuk. richting: 1 = a naar b, -1 = andersom, 2 = beide, 0 = onbekend.
+        Een leiding met medium_afgeleid=true staat op de algemene servicelaag: het medium is afgeleid uit vlaggen en teksten, of 'service' als het onbekend is.
+        Zet je daar zelf een medium, dan nemen aansluitende leidingen zonder eigen vlag of tekst het over."""
         return doe("leiding", reden, leiding=leiding, medium=medium, richting=richting, dn=dn, lijnnr=leidingnummer)
 
     @tool(schrijf)

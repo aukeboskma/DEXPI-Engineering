@@ -6,6 +6,7 @@ import shutil
 import ezdxf
 import pytest
 
+from dexpi_engineering import soorten as S
 from dexpi_engineering import bewerken, exporteren, inlezen, werklijst
 from dexpi_engineering.mcp_tools import maak as maak_mcp
 from dexpi_engineering.project import Fout, Project
@@ -370,3 +371,73 @@ def test_signaal_loopt_over_meethuis_en_maakt_t_stuk(tmp_path):
     assert len(T) == 1 and abs(T[0]["bb"][0]) < .1
     with pytest.raises(Fout):
         bewerken.voer_uit(p, "verbind", {"van": {"leiding": sig[0]["id"]}, "naar": {"item": huis}, "medium": "signaal"}, "jij")
+
+
+def test_medium_ontluchting_en_vlagtekst(tmp_path):
+    from dexpi_engineering import herstel
+    d = ezdxf.new()
+    for n in ("CP_Process", "CP_Service"):
+        d.layers.add(n)
+    b = d.blocks.new("FK0018")
+    b.add_lwpolyline([(-2.5, -2.5), (2.5, -2.5), (2.5, 2.5), (-2.5, 2.5)], close=True)
+    vlag = next(n for n, t in S.BLOK.items() if t == "verwijzing")
+    d.blocks.new(vlag).add_lwpolyline([(0, -5), (40, -5), (40, 5), (0, 5)], close=True)
+    m = d.modelspace()
+    L = lambda laag, *p: m.add_lwpolyline(p, dxfattribs={"layer": laag})
+    m.add_blockref(vlag, (200, 0)).add_attrib("OMSCHRIJVING", "Proceswater", (202, 1), dxfattribs={"height": 2.5})
+    L("CP_Service", (0, 0), (97.5, 0))
+    m.add_blockref("FK0018", (100, 0))
+    L("CP_Service", (102.5, 0), (200, 0))
+    # leiding naar buiten onder een dakje
+    L("CP_Service", (300, 0), (300, 60))
+    L("0", (295, 60), (300, 62.5))
+    L("0", (300, 62.5), (305, 60))
+    # productleiding die voor een deel ook op de servicelaag ligt, met een kruising ertussen
+    L("CP_Process", (400, 0), (400, 40))
+    L("CP_Process", (400, 45), (400, 100))
+    L("CP_Service", (400, 45), (400, 80))
+    L("CP_Service", (380, 42.5), (420, 42.5))
+    pad = tmp_path / "9008_Medium_Rev1.dxf"
+    d.saveas(pad)
+    p = Project(tmp_path / "m.dexpiproj")
+    r = inlezen.laad(p, [pad])
+    assert not r["mislukt"], r
+    heel(p)
+    bij = lambda x, y: p.bij("9008", x, y, .5)[0][1]
+    # tekst van de vlag is zichtbaar en bepaalt het medium, ook achter de klep
+    assert "Proceswater" in [t[4] for t in json.loads(p.tekens("9008"))["teksten"]]
+    assert bij(150, 0)["medium"] == bij(50, 0)["medium"] == "proceswater"
+    # dakje = ontluchting, en dus geen open einde
+    v = next(i for i in p.items.values() if i["type"] == "ontluchting")
+    assert len(p.aan[v["id"]]) == 1 and bij(300, -30)["medium"] == "ontluchting"
+    assert not [i for i in p.einden() if i["bb"][0] == 300 and i["bb"][1] < -50]
+    # de productleiding loopt door; het kruisende stuk zonder bewijs blijft onbekend
+    assert {bij(400, -y)["medium"] for y in (20, 44, 60, 90)} == {"product"}
+    assert bij(385, -42.5)["medium"] == "service"
+    # zelf gezet medium blijft staan en gaat door naar wat eraan vastzit; terugdraaien werkt gewoon
+    n = bewerken.voer_uit(p, "leiding", {"leiding": bij(150, 0)["id"], "medium": "ijswater"}, "ik")
+    herstel.afleiden(p)
+    assert bij(150, 0)["medium"] == bij(50, 0)["medium"] == "ijswater"
+    p.terug(p.op_change[n["id"]])
+    herstel.afleiden(p)
+    assert bij(150, 0)["medium"] == bij(50, 0)["medium"] == "proceswater"
+
+
+def test_verplaatste_leiding_wordt_niet_overschreven(tmp_path):
+    pad = tmp_path / "9001_Proef_Rev1.dxf"
+    dxf(pad)
+    p = Project(tmp_path / "v.dexpiproj")
+    inlezen.laad(p, [pad])
+    def d(op, **q):
+        n = bewerken.voer_uit(p, op, q, "ik")
+        t = "items" if op == "nieuw_onderdeel" else "conns"
+        return next(r[1] for r in p.rijen(p.op_change[n["id"]]) if r[0] == t and r[3] and (t == "conns" or r[3]["type"] == "vlinder"))
+    a, b, c = (d("nieuw_onderdeel", sheet="9001", type="vlinder", x=300 + 40 * n, y=300, b=5, h=5) for n in range(3))
+    poort = lambda i: {"item": i, "poort": p.poortlijst(i)[0]["naam"]} if p.poortlijst(i) else {"item": i}
+    eerste = d("verbind", van=poort(a), naar=poort(b))
+    van = {"item": p.conns[eerste]["a"], "poort": p.conns[eerste]["ap"]}
+    naar = {"item": p.conns[eerste]["b"], "poort": p.conns[eerste]["bp"]}
+    bewerken.voer_uit(p, "aansluiting_verplaatsen", {"leiding": eerste, "kant": "b", "naar": poort(c)}, "ik")
+    tweede = d("verbind", van=van, naar=naar)
+    assert tweede != eerste and p.conns[eerste]["b"] == c and p.conns[tweede]["b"] == b
+    heel(p)

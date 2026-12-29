@@ -36,6 +36,10 @@ Elk onderdeel heeft poorten met een naam. Een mixproof-klep heeft er vier: `B-L`
 
 Klik op een tank, klep of pomp: rechts staan de sensoren die daaraan meten. Klik op een sensor om te zien waar hij meet, of om hem ergens anders aan te koppelen. Een paarse lijn laat de koppeling zien.
 
+## Medium
+
+De tekenlaag zegt meestal wat er in een leiding zit. Op de algemene servicelaag staan veel hulpstromen door elkaar. Daar leidt het programma het medium af uit vlaggen, teksten, tanks en aansluitende leidingen. Is er geen bewijs, dan staat er "Onbekend (servicelaag)" en is de lijn grijs. Kies je zelf een medium, dan nemen aansluitende leidingen zonder eigen vlag of tekst dat over.
+
 ## Een lokale AI laten meewerken (MCP)
 
 Zolang het programma draait, staat de AI-koppeling op `http://127.0.0.1:8765/mcp`. In LM Studio (`mcp.json`):

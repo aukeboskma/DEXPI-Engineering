@@ -1,5 +1,15 @@
 # Wijzigingen
 
+## 1.2.0 (29-12-2026)
+
+- Teksten in blokken worden getoond: vlaggen naar andere tekeningen en instrumenten zijn niet leeg meer.
+- De algemene servicelaag heet niet meer automatisch accuwater. Het medium wordt afgeleid uit vlaggen, teksten, tanks, titel en aansluitende leidingen, ook over tekeningen heen. Zonder bewijs staat er "Onbekend (servicelaag)", in grijs.
+- Nieuwe media, zoals proceswater, permeaat, onthard water, spoelwater, desinfectiewater, condensaat en ontluchting. Een zelf gekozen medium geldt ook voor aansluitende hulpleidingen zonder eigen vlag of tekst.
+- Een dakje boven een leidingeinde of tank is een ontluchting en geen open einde.
+- Een leiding die dubbel getekend is, ook op de servicelaag, blijft één doorlopende leiding met het echte medium.
+- De legenda toont alleen de media die op de tekening voorkomen.
+- Opgelost: na het verplaatsen van een leiding kon een nieuwe leiding op de oude plek de verplaatste overschrijven.
+
 ## 1.1.1 (29-12-2026)
 
 - Leidingen en signalen sluiten direct aan op het getekende object. De speling van 1 mm eromheen is weg en het selectiekader is krapper.

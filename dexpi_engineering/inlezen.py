@@ -43,6 +43,7 @@ def verwerk(b: dict, eigen: dict) -> dict:
         p.laad_sheet(kop, list(M["items"].values()), M["ports"], M["conns"], [], b"{}")
         kop["ruw_open"] = len(p.einden(b["nr"]))
         herstel.herstel_tekening(p, b["nr"], M["ctx"])
+        kop["zaden"], kop["zaden_tank"] = herstel.mediumzaden(p, b["nr"], M["ctx"]["texts"])
         return {"kop": kop, "items": list(p.items.values()), "ports": list(p.ports.values()), "conns": list(p.conns.values()), "changes": p.changes,
                 "tekens": json.dumps(M["tekens"], ensure_ascii=False, separators=(",", ":")).encode()}
     except Exception as e:  # één kapot bestand mag de rest niet tegenhouden
@@ -131,7 +132,7 @@ def laad(p: Project, paden, meld=lambda **k: None) -> dict:
         neem(verwerk(b, eigen), b)
     meld(fase="koppelen", klaar=klaar, totaal=len(doen), naam="")
     uit["gekoppeld"] = koppelen(p)
-    herstel.richtingen(p)
+    herstel.afleiden(p)
     uit["tekeningen"].sort()
     uit["open_ruw"] = sum(p.sheets[s].get("ruw_open", 0) for s in uit["tekeningen"])
     uit["open"] = sum(len(p.einden(s)) for s in uit["tekeningen"])

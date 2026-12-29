@@ -62,12 +62,17 @@ def lees_dxf(pad: str, eigen_blokken: dict[str, str] | None = None) -> dict:
     msp = doc.modelspace()
     zichtbaar = {l.dxf.name for l in doc.layers if l.is_on() and not l.is_frozen()}
     segs, ins, texts, leaders, geom, splines = [], [], [], [], [], []
+    opschrift = []  # zichtbare teksten in blokken (vlaggen, instrumenten): alleen om te tonen
     for e in msp:
         if e.dxf.layer not in zichtbaar:
             continue
         laag, t = S.kort(e.dxf.layer), e.dxftype()
         if t == "INSERT":
             attrs = {a.dxf.tag: a.dxf.text for a in e.attribs}
+            for a in e.attribs:
+                tx = a.dxf.text.strip()
+                if tx.strip(" .") and not a.is_invisible and a.dxf.layer in zichtbaar | {"0"}:
+                    opschrift.append({"text": tx, "ins": (a.dxf.insert.x, a.dxf.insert.y), "rot": round(a.dxf.get("rotation", 0), 1), "h": round(a.dxf.get("height", 2.5), 2)})
             vg: list = []
 
             def loop(ent, diep):
@@ -139,7 +144,7 @@ def lees_dxf(pad: str, eigen_blokken: dict[str, str] | None = None) -> dict:
             if raak and not any(math.dist(sp[eind], q) < 0.3 for s in raak for q in s[1:]):
                 sp[eind] = min(raak[0][1:], key=lambda q: math.dist(q, sp[vlg]))
         segs += [(med, a, b) for a, b in zip(sp, sp[1:]) if math.dist(a, b) > 1e-6]
-    return {"segs": segs, "ins": ins, "texts": texts, "leaders": leaders, "geom": geom}
+    return {"segs": segs, "ins": ins, "texts": texts, "leaders": leaders, "geom": geom, "opschrift": opschrift}
 
 
 # ---------------------------------------------------------------- 2. onderdelen die als losse lijnen getekend zijn
@@ -190,20 +195,55 @@ def _losse_symbolen(R: dict) -> None:
 
 
 def _dakjes(R: dict) -> None:
-    """Twee korte schuine lijntjes in de vorm van een dakje (sproeibol of kap boven een tank) zijn geen leiding."""
-    punt = collections.Counter((round(q[0], 1), round(q[1], 1)) for _, a, b in R["segs"] for q in (a, b))
+    """Twee korte schuine lijntjes in de vorm van een dakje zijn geen leiding.
+
+    Boven het einde van een leiding, of los boven op een tank, is het een ontluchting. Loopt er een CIP-leiding
+    doorheen de tank in, dan hoort het dakje bij de tekening van de tank zelf.
+    """
+    K = lambda q: (round(q[0], 1), round(q[1], 1))
+    punt = collections.Counter(K(q) for _, a, b in R["segs"] for q in (a, b))
+    los = [(None, a, b) for g in R["geom"] if "h" not in g and g["laag"] not in S.LAAG_MEDIUM and len(g["pts"]) <= 4 for a, b in zip(g["pts"], g["pts"][1:])]
     top = collections.defaultdict(list)
-    for s in R["segs"]:
+    for s in R["segs"] + los:
         a, b = sorted(s[1:], key=lambda q: q[1])  # a = voet, b = top
-        if b[1] - a[1] > .3 and abs(b[0] - a[0]) > .3 and math.dist(a, b) < 6 and punt[(round(a[0], 1), round(a[1], 1))] == 1:
-            top[(s[0], round(b[0], 1), round(b[1], 1))].append((s, a, b))
-    weg = []
+        if b[1] - a[1] > .3 and abs(b[0] - a[0]) > .3 and math.dist(a, b) < 6 and (s[0] is None or punt[K(a)] == 1):
+            top[(s[0], *K(b))].append((s, a, b))
+    weg, dak = [], []
     for l in top.values():
         for n, (s, a, b) in enumerate(l):
             for t, c, _ in l[n + 1:]:
                 if abs(a[1] - c[1]) < .1 and abs(a[0] + c[0] - 2 * b[0]) < .1:
                     weg += [id(s), id(t)]
+                    if abs(a[0] - c[0]) > 4 and b[1] - a[1] > 1:
+                        dak.append((b, [min(a[0], c[0]), a[1], max(a[0], c[0]), b[1]]))
     R["segs"] = [s for s in R["segs"] if id(s) not in weg]
+    tanks = [i for i in R["ins"] if i["bb"] and i["type"] in ("tank", "vat")]
+    vent = [i["bb"] for i in R["ins"] if i["bb"] and i["type"] == "ontluchting"]
+    for n, (t, bb) in enumerate(dak):
+        if any(bbafst(bb, v) < 1 for v in vent):
+            continue
+        x, y = t
+        tank = next((k for k in tanks if k["bb"][0] < x < k["bb"][2] and k["bb"][1] < y < k["bb"][3] + 10), None)
+        # staande leiding die net onder de nok ophoudt
+        onder = [(q, k) for k, s in enumerate(R["segs"]) for q, o in (s[1:], s[:0:-1]) if abs(q[0] - x) < .6 and abs(o[0] - q[0]) < .05 and .3 < y - q[1] < 7 and o[1] < q[1] and s[0] not in ("signaal", "cip")]
+        nieuw = {"h": f"D{n}_{round(x)}_{round(y)}", "blok": "", "ins": t, "rot": 0, "spiegel": False, "bb": bb, "attrs": {}, "type": "ontluchting", "opm": "als dakje getekend"}
+        if tank:
+            if y <= tank["bb"][3] or any(abs(q[0] - x) < 1 and y - 12 < q[1] < y + 1 for s in R["segs"] for q in s[1:]):
+                continue
+            nieuw["in_tank"] = tank["h"]
+        elif onder:
+            q, k = max(onder, key=lambda o: o[0][1])
+            if punt[K(q)] > 1:
+                continue
+            med, a, b = R["segs"][k]
+            R["segs"][k] = (med, *((p[0], y) if p == q else p for p in (a, b)))
+        else:
+            continue
+        for g in R["geom"]:  # de lijntjes horen nu bij dit symbool
+            if "h" not in g and all(bb[0] - .1 <= q[0] <= bb[2] + .1 and bb[1] - .1 <= q[1] <= bb[3] + .1 for q in g["pts"]):
+                g["h"] = nieuw["h"]
+        vent.append(bb)
+        R["ins"].append(nieuw)
 
 
 def _losse_septums(R: dict) -> None:
@@ -226,6 +266,29 @@ def _losse_septums(R: dict) -> None:
 
 
 # ---------------------------------------------------------------- 3. leidingen -> graaf
+def _dubbel(segs: list) -> list:
+    """dezelfde lijn staat soms ook op de algemene servicelaag: dan telt de laag die wel zegt wat het is"""
+    ander = collections.defaultdict(list)
+    ligt = lambda a, b: ("h", round(a[1] * 20)) if abs(a[1] - b[1]) < .02 else ("v", round(a[0] * 20)) if abs(a[0] - b[0]) < .02 else None
+    for med, a, b in segs:
+        if med not in ("service", "signaal") and (k := ligt(a, b)):
+            n = 0 if k[0] == "h" else 1
+            ander[k].append(tuple(sorted((a[n], b[n]))))
+    uit = []
+    for med, a, b in segs:
+        k = ligt(a, b)
+        if med != "service" or k not in ander:
+            uit.append((med, a, b))
+            continue
+        n = 0 if k[0] == "h" else 1
+        rest = [tuple(sorted((a[n], b[n])))]
+        for p, q in ander[k]:
+            rest = [d for x, y in rest for d in (((x, min(y, p)), (max(x, q), y)) if min(y, q) - max(x, p) > .5 else ((x, y),)) if d[1] - d[0] > .05]
+        for x, y in rest:
+            uit.append((med, (x, a[1]), (y, a[1])) if n == 0 else (med, (a[0], x), (a[0], y)))
+    return uit
+
+
 def _graaf(R: dict) -> nx.MultiGraph:
     segs = R["segs"]
     leg = re.compile(r"(product( ?- ?cip)?( door derde[rn]?)?|water|stoom|heet ?water|cip|ijs ?water|accu ?water|condensaat|lucht|perslucht|wei|room|retour|aanvoer)", re.I)
@@ -255,6 +318,7 @@ def _graaf(R: dict) -> nx.MultiGraph:
                 cur = [a, b, c]
         klaar.append(cur)
         uit += [(med, (a, c), (b, c)) if r == "h" else (med, (c, a), (c, b)) for a, b, c in klaar]
+    uit = _dubbel(uit)
     K = lambda p: (round(p[0], 2), round(p[1], 2))
     G = nx.MultiGraph()
     per = collections.defaultdict(list)
@@ -500,7 +564,7 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
         if "h" in g:
             bgeo[g["h"]].append(g["pts"])
     SG = {h: unary_union([LineString(p) for p in v]) for h, v in bgeo.items() if h in SYM}
-    vak = {h: box(s["bb"][0] - RAND, s["bb"][1] - RAND, s["bb"][2] + RAND, s["bb"][3] + RAND) for h, s in SYM.items()}
+    vak = {h: box(s["bb"][0] - RAND, s["bb"][1] - RAND, s["bb"][2] + RAND, s["bb"][3] + RAND) for h, s in SYM.items() if not (s["type"] == "ontluchting" and s.get("in_tank"))}
     ids = list(vak)
     boom = STRtree([vak[i] for i in ids]) if ids else None
     F = nx.MultiGraph()
@@ -697,8 +761,8 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
         a, b = eindpunt(pad_[0]), eindpunt(pad_[-1])
         gm = [[round(pos[x][0], 2), round(-pos[x][1], 2)] for x in pad_]
         # herkenning op de plek in de DXF, zodat eerdere aanpassingen de leiding terugvinden
-        sl = hashlib.md5(repr((a, b, med, sorted((round(pos0[x][0], 2), round(-pos0[x][1], 2)) for x in pad_))).encode()).hexdigest()[:10]
-        conns.append({"id": f"{sheet}:C{sl}", "sheet": sheet, "a": a[0], "ap": a[1], "b": b[0], "bp": b[1], "medium": med, "dir": 0, "dirbron": "", "geom": gm, "bron": "dxf"})
+        sl = hashlib.md5(repr((a, b, S.laagsleutel(med), sorted((round(pos0[x][0], 2), round(-pos0[x][1], 2)) for x in pad_))).encode()).hexdigest()[:10]
+        conns.append({"id": f"{sheet}:C{sl}", "sheet": sheet, "a": a[0], "ap": a[1], "b": b[0], "bp": b[1], "medium": med, "dir": 0, "dirbron": "", "geom": gm, "bron": "dxf", **({"mlaag": med} if med == "service" else {})})
     for n in list(H.nodes):
         if not grens(n):
             continue
@@ -801,6 +865,6 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
     klein = [[(x, -y) for x, y in g["pts"]] for g in R["geom"] if "h" in g or g["laag"] not in S.LAAG_MEDIUM]
     return {"sheet": sheet, "extent": [round(v, 1) for v in ext], "items": items, "ports": ports, "conns": conns,
             "tekens": {"paden": {k: "".join(v) for k, v in kleur.items()},
-                       "teksten": [[round(t["ins"][0], 1), round(-t["ins"][1], 1), t["h"], t["rot"], t["text"]] for t in R["texts"]]},
+                       "teksten": [[round(t["ins"][0], 1), round(-t["ins"][1], 1), t["h"], t["rot"], t["text"]] for t in R["texts"] + R["opschrift"]]},
             "ctx": {"texts": [{"text": t["text"], "bb": flip(t["bb"]), "laag": t["laag"]} for t in R["texts"]], "aandrijving": dom, "flens": [flip(i["bb"]) for i in R["ins"] if i["blok"] in S.FLENS and i["bb"]], "klein": klein},
             "tags_over": [[a, x, -y] for a, x, y in over]}
