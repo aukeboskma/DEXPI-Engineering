@@ -68,6 +68,8 @@ def stand(p):
 def test_inladen_en_herstel(p):
     heel(p)
     assert p.item("PV900101")["type"] == "vlinder"
+    # leidingen zitten precies op de rand van de klep, zonder speling
+    assert {q["naam"]: (q["x"], q["y"]) for q in p.poortlijst(p.item("PV900101")["id"])} == {"L": (47.5, 0), "R": (52.5, 0)}
     ops = {c["op"] for c in p.changes}
     assert {"onderbreking", "t_stuk", "afvoer"} & ops == {"onderbreking", "t_stuk", "afvoer"} or {"onderbreking", "t_stuk", "onderdeel"} <= ops
     assert all(c["reden"] and c["zeker"] and c["plek"] for c in p.changes)
@@ -341,3 +343,30 @@ def test_sensoren(tmp_path):
     r = exporteren.alles(p, tmp_path / "uit")
     assert r["goed"], r["fouten"]
     assert "LSHH900105;Niveauschakelaar hoog-hoog;TA900100" in (tmp_path / "uit" / "sensoren.csv").read_text(encoding="utf-8-sig")
+
+
+def test_signaal_loopt_over_meethuis_en_maakt_t_stuk(tmp_path):
+    d = ezdxf.new()
+    for n in ("CP_Process", "CP_Electric", "CP_Item"):
+        d.layers.add(n)
+    b = d.blocks.new("Varivent")
+    b.add_lwpolyline([(-2.5, -2.5), (2.5, -2.5), (2.5, 2.5), (-2.5, 2.5)], close=True)
+    m = d.modelspace()
+    m.add_blockref("Varivent", (50, 0))
+    L = lambda laag, *p: m.add_lwpolyline(p, dxfattribs={"layer": laag})
+    L("CP_Process", (50, 30), (50, 2.5))
+    L("CP_Process", (50, -2.5), (50, -30))
+    L("CP_Electric", (3, 2.5), (47.5, 2.5))   # onderbroken bij het meethuis
+    L("CP_Electric", (52.5, 2.5), (90, 2.5))
+    L("CP_Electric", (0, -30), (0, 30))       # signaal stopt 3 mm voor deze lijn
+    d.saveas(tmp_path / "9008_Signaal_Rev1.dxf")
+    p = Project(tmp_path / "g.dexpiproj")
+    assert not inlezen.laad(p, [tmp_path / "9008_Signaal_Rev1.dxf"])["mislukt"]
+    heel(p)
+    huis = next(i["id"] for i in p.items.values() if i["type"] == "meethuis")
+    assert {q["medium"] for q in p.poortlijst(huis)} == {"product"}
+    sig = [c for c in p.conns.values() if c["medium"] == "signaal"]
+    T = [i for i in p.items.values() if i["type"] == "knoop" and len(p.aan[i["id"]]) == 3]
+    assert len(T) == 1 and abs(T[0]["bb"][0]) < .1
+    with pytest.raises(Fout):
+        bewerken.voer_uit(p, "verbind", {"van": {"leiding": sig[0]["id"]}, "naar": {"item": huis}, "medium": "signaal"}, "jij")

@@ -22,7 +22,8 @@ from shapely.strtree import STRtree
 
 from . import soorten as S
 
-RAND = 1.0  # mm rond een symbool waarbinnen een leiding aansluit
+RAND = 1.0  # mm rond een symbool waarbinnen een leiding aansluit (de poort zelf komt op het symbool)
+SIGNAAL_OP = {"instrument", "verwijzing", "pomp", "centrifuge", "roerwerk", "ventilator", "onbekend"}  # en kleppen
 EINDROL = {"afvoer", "verwijzing", "lekpunt", "instrument"}
 
 
@@ -527,6 +528,10 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             if snede.is_empty or snede.length < 1e-6:
                 continue
             eindin = vak[h].contains(Point(u)) or vak[h].contains(Point(v))
+            if med == "signaal":  # een signaallijn loopt langs of over een symbool heen, tenzij hij er eindigt op iets met een signaal
+                t = SYM[h]["type"]
+                if not eindin or not (t in SIGNAAL_OP or S.cat(t) == "klep" and t != "monster"):
+                    continue
             if SYM[h]["type"] in EINDROL:
                 if not eindin:
                     continue
@@ -563,6 +568,24 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             n2 = punt(v)
             if vorig != n2:
                 F.add_edge(vorig, n2, med=med)
+    # poorten precies op het getekende symbool leggen in plaats van op de rand eromheen
+    pos0 = dict(pos)
+    for h, pl in poorten.items():
+        b = SYM[h]["bb"]
+        for q in pl:
+            x, y = q["xy"]
+            n = next((m for m in F[q["id"]] if any(not d.get("intern") for d in F[q["id"]][m].values()) and math.dist(pos0[m], (x, y)) > 1e-3), None)
+            nu = (min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3]))
+            if n:
+                l = math.dist(pos0[n], (x, y))
+                dx, dy = (x - pos0[n][0]) / l, (y - pos0[n][1]) / l
+                straal = LineString([(x - dx * .05, y - dy * .05), (x + dx * 12, y + dy * 12)])
+                for doel in (SG.get(h), box(*b).exterior):
+                    r = straal.intersection(doel) if doel is not None else None
+                    if r is not None and not r.is_empty:
+                        nu = min(((g.x, g.y) if g.geom_type == "Point" else min(g.coords, key=lambda c: math.dist(c[:2], (x, y)))[:2] for g in getattr(r, "geoms", [r])), key=lambda c: math.dist(c, (x, y)))
+                        break
+            q["op"] = pos[q["id"]] = nu
     # bolle kop bij het klephuis eronder zoeken
     kop: dict[str, list] = {}
     for a in R["ins"]:
@@ -607,14 +630,14 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
             tel[z] += 1
             n = z if tel[z] == 1 else f"{z}{tel[z]}"
             pnaam[p["id"]] = (sid(h), n)
-            pp.append({"item": sid(h), "naam": n, "x": round(x, 2), "y": round(-y, 2), "medium": p["med"], "vrij": 0})
+            pp.append({"item": sid(h), "naam": n, "x": round(p["op"][0], 2), "y": round(-p["op"][1], 2), "medium": p["med"], "vrij": 0})
         if s["type"] == "mixproof":  # altijd vier poorten, ook als er geen leiding op zit
             for ky, ly in ((1, 3.25), (-1, 0.0)):
                 for sx in (-1, 1):
                     n = f"{_richting(s, 0, ky)}-{_richting(s, sx, 0)}"
                     if not tel[n]:
                         a = math.radians(s["rot"])
-                        lx = sx * 3.5 * (-1 if s["spiegel"] else 1)
+                        lx = sx * 2.5 * (-1 if s["spiegel"] else 1)
                         pp.append({"item": sid(h), "naam": n, "x": round(s["ins"][0] + lx * math.cos(a) - ly * math.sin(a), 2),
                                    "y": round(-(s["ins"][1] + lx * math.sin(a) + ly * math.cos(a)), 2), "medium": None, "vrij": 1})
         t = s["type"]
@@ -673,7 +696,8 @@ def bouw(pad: str, sheet: str, eigen_blokken: dict[str, str] | None = None) -> d
     def voeg(pad_, med):
         a, b = eindpunt(pad_[0]), eindpunt(pad_[-1])
         gm = [[round(pos[x][0], 2), round(-pos[x][1], 2)] for x in pad_]
-        sl = hashlib.md5(repr((a, b, med, sorted(map(tuple, gm)))).encode()).hexdigest()[:10]
+        # herkenning op de plek in de DXF, zodat eerdere aanpassingen de leiding terugvinden
+        sl = hashlib.md5(repr((a, b, med, sorted((round(pos0[x][0], 2), round(-pos0[x][1], 2)) for x in pad_))).encode()).hexdigest()[:10]
         conns.append({"id": f"{sheet}:C{sl}", "sheet": sheet, "a": a[0], "ap": a[1], "b": b[0], "bp": b[1], "medium": med, "dir": 0, "dirbron": "", "geom": gm, "bron": "dxf"})
     for n in list(H.nodes):
         if not grens(n):

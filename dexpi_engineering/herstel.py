@@ -106,12 +106,15 @@ class Herstel:
                 continue
             (x, y, d, c), (x2, y2, _, c2) = E[i], E[j]
             m = ((x + x2) / 2, (y + y2) / 2)
-            if self.in_symbool(*m):
+            # een signaal loopt over een meethuis of leidingdeel heen; andere leidingen niet
+            if self.in_symbool(*m) and c["medium"] != "signaal":
                 continue
             niet = self.p.aan[i] | self.p.aan[j]
             wat = self.kruist((x, y), (x2, y2), niet)
             tekst = any(bbafst(t["bb"], [min(x, x2), min(y, y2), max(x, x2), max(y, y2)]) < .5 for t in self.ctx["texts"])
             klein = not tekst and l <= 15 and self.klein_ertussen((x, y), (x2, y2))
+            if c["medium"] == "signaal" and l <= 12 and self.in_symbool(*m):
+                wat = "symbool"
             if ander_medium:
                 if not (l <= 4 or wat == "kruising" or tekst):
                     continue
@@ -119,10 +122,10 @@ class Herstel:
             elif streng:
                 if not (l <= 4 or (wat and l <= 12) or (wat == "kruising" and l <= 25) or ((tekst or klein) and l <= 25)):
                     continue
-                zeker = "hoog" if l <= 4 or wat == "kruising" or (klein and l <= 8) else "middel"
+                zeker = "hoog" if l <= 4 or wat in ("kruising", "symbool") or (klein and l <= 8) else "middel"
             else:
                 zeker = "laag"
-            rd = ("er kruist een andere leiding" if wat == "kruising" else "er staat tekst in de onderbreking" if tekst else "er staat een klein symbool tussen" if klein
+            rd = ("er kruist een andere leiding" if wat == "kruising" else "de lijn loopt over een symbool heen" if wat == "symbool" else "er staat tekst in de onderbreking" if tekst else "er staat een klein symbool tussen" if klein
                   else "er loopt een leiding langs" if wat else "zelfde lijn, zelfde medium, niets ertussen")
             if ander_medium:
                 rd += f". Let op: aan de ene kant is het {S.MEDIA[c['medium']]}, aan de andere kant {S.MEDIA[c2['medium']]}"
@@ -184,10 +187,11 @@ class Herstel:
 
     def t_vooruit(self):
         """een einde wijst recht naar een leiding met hetzelfde medium, met hooguit andere leidingen ertussen"""
-        for i, x, y, d, c in self.elk():
+        for i, x, y, d, c in self.elk(signaal=True):
             if d == (0.0, 0.0):
                 continue
-            straal = LineString([(x, y), (x + d[0] * 12, y + d[1] * 12)])
+            ver = 5 if c["medium"] == "signaal" else 12
+            straal = LineString([(x, y), (x + d[0] * ver, y + d[1] * ver)])
             best = None
             for _, o in self.p.bij(self.s, x + d[0] * 6, y + d[1] * 6, 6.5, c["medium"]):
                 if o["id"] in self.p.aan[i] or {o["a"], o["b"]} & {c["a"], c["b"]}:
@@ -231,11 +235,11 @@ class Herstel:
                     _ruim(self.p, best[1])
 
     def t_stukken(self, r, ander_medium):
-        for i, x, y, d, c in self.elk():
+        for i, x, y, d, c in self.elk(signaal=not ander_medium):
             if self.p.items.get(i, {}).get("type") != "eind":
                 continue
             for dist, o in self.p.bij(self.s, x, y, r):
-                if o["id"] in self.p.aan[i] or o["medium"] == "signaal" or (o["medium"] != c["medium"]) != ander_medium:
+                if o["id"] in self.p.aan[i] or ander_medium and o["medium"] == "signaal" or (o["medium"] != c["medium"]) != ander_medium:
                     continue
                 if ander_medium:
                     m = ("medium", f"Aangesloten op {S.MEDIA[o['medium']]}-leiding", "hoog" if dist < .3 else "middel", f"Deze {S.MEDIA[c['medium']]}-leiding stopt op een leiding met ander medium (afstand {dist:.1f} mm).")
@@ -258,7 +262,9 @@ class Herstel:
         if naam:
             q = f"{it['id']}|{naam}"
             if q not in p.ports:
-                p.zet("ports", {"item": it["id"], "naam": naam, "x": round(x, 2), "y": round(y, 2), "medium": c["medium"], "vrij": 0})
+                b = S.vak(it)  # poort op het object zelf, de lijn loopt door tot daar
+                px, py = min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3])
+                p.zet("ports", {"item": it["id"], "naam": naam, "x": round(px, 2), "y": round(py, 2), "medium": c["medium"], "vrij": 0})
         else:
             naam = _poort(p, it["id"], x, y, c["medium"])
         e = "a" if c["a"] == i else "b"
@@ -273,7 +279,7 @@ class Herstel:
 
     def tekenafspraken(self):
         """stuurleidingen, lekleidingen, afvoeren en tekst bij een leidingeinde"""
-        klep = [i for i in self.symb if S.cat(i["type"]) == "klep"]
+        klep = [i for i in self.symb if S.cat(i["type"]) == "klep" and i["type"] != "monster"]
         mix = [i for i in klep if i["type"] == "mixproof"]
         afv = [i for i in self.symb if i["type"] == "afvoer"]
         bol = [i for i in self.symb if i["type"] == "instrument"]
@@ -377,7 +383,7 @@ class Herstel:
     def teksten(self):
         for i, x, y, d, c in self.elk(signaal=True):
             t = min(((bbafst(t["bb"], [x, y, x, y]), t["text"]) for t in self.ctx["texts"] if bbafst(t["bb"], [x, y, x, y]) < 3), default=None)
-            if not t or S.TAG_LOS.fullmatch(t[1]) or re.match(r"DN\s?\d", t[1]) or t[1] in ("NO", "NC") or not re.search(r"[A-Za-z]{2}|A\+", t[1]):
+            if not t or S.TAG_LOS.fullmatch(t[1]) or re.match(r"DN\s?\d", t[1]) or t[1] in ("NO", "NC") or t[1].lower() == "septum" or not re.search(r"[A-Za-z]{2}|A\+", t[1]):
                 continue
             nm = "Perslucht A+" if t[1] == "A+" else " ".join(t[1].split())
             with self.doe("tekst", f"Einde is: {nm[:50]}", "middel", "Er staat een omschrijving bij het einde van de leiding.", (x, y)):

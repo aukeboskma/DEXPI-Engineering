@@ -178,6 +178,10 @@ def _verbind(p: Project, a: dict, b: dict, medium: str | None = None, bron: str 
     med = medium or next((m for m in (_medium_van(p, i) if p.items[i]["type"] in NODE else (p.ports.get(pid(i, q)) or {}).get("medium")
                                      for i, q in ((ia, pa), (ib, pb))) if m), None) or _medium_van(p, ia) or _medium_van(p, ib) or "product"
     ver = ta["sheet"] != tb["sheet"]
+    if med == "signaal":
+        for t in (ta, tb):
+            if t["type"] in ("monster", "monsterpunt", "meethuis"):
+                raise Fout(f"Een signaal kan niet op {p.label(t['id'])}. Kies een klep, sensor of pomp, of maak een T-stuk op een andere signaallijn.")
     if ver:  # koppeling tussen tekeningen: een vlag heeft één punt, dat mag vaker gebruikt worden
         pa = "aansl" if ta["type"] == "verwijzing" and pid(ia, "aansl") in p.ports else pa
         pb = "aansl" if tb["type"] == "verwijzing" and pid(ib, "aansl") in p.ports else pb

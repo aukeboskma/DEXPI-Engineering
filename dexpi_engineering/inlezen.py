@@ -11,7 +11,7 @@ import os
 import traceback
 from pathlib import Path
 
-from . import bewerken, herstel, lezen
+from . import __version__, bewerken, herstel, lezen
 from . import soorten as S
 from .project import Fout, Project
 
@@ -39,7 +39,7 @@ def verwerk(b: dict, eigen: dict) -> dict:
             if soort and it["type"] in ("apparaat", "onbekend") and it["type"] not in soort:
                 it["type"] = soort[0]
         p = Project()
-        kop = {"id": b["nr"], "titel": b["titel"], "rev": b["rev"], "bestand": b["naam"], "extent": M["extent"], "ingelezen": dt.datetime.now().isoformat(timespec="minutes")}
+        kop = {"id": b["nr"], "titel": b["titel"], "rev": b["rev"], "bestand": b["naam"], "extent": M["extent"], "app": __version__, "ingelezen": dt.datetime.now().isoformat(timespec="minutes")}
         p.laad_sheet(kop, list(M["items"].values()), M["ports"], M["conns"], [], b"{}")
         kop["ruw_open"] = len(p.einden(b["nr"]))
         herstel.herstel_tekening(p, b["nr"], M["ctx"])

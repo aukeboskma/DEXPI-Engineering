@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 1.1.1 (29-12-2026)
+
+- Leidingen en signalen sluiten direct aan op het getekende object. De speling van 1 mm eromheen is weg en het selectiekader is krapper.
+- Een signaal sluit niet meer aan op een meethuis, tank, wisselaar of monsternamepunt, maar loopt erlangs of eroverheen.
+- Een signaal dat net voor een andere signaallijn stopt, wordt een T-stuk.
+- Het versienummer staat in beeld, met een melding als een project met een oudere versie is ingelezen.
+
 ## 1.1.0 (29-12-2026)
 
 - Sensoren (niveau, temperatuur, druk, stroming, standmelders, toerental) worden zichtbaar gekoppeld aan de tank, klep, pomp of leiding waar ze meten. Paarse lijn in de tekening, lijst bij het onderdeel.
