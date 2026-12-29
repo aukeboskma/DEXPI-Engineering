@@ -135,8 +135,10 @@ def _poort(p: Project, i: str, x: float, y: float, medium: str | None, naam: str
     b = it["bb"]
     px, py = min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3])
     z = "aansl" if it["type"] in ("verwijzing", "lekpunt") else _zijde(b, x, y)
+    zijde = z
+    z = S.poortnaam(it["type"], z, medium)
     if b[0] < px < b[2] and b[1] < py < b[3]:
-        px, py = {"L": (b[0], py), "R": (b[2], py), "B": (px, b[1]), "O": (px, b[3])}.get(z, (px, py))
+        px, py = {"L": (b[0], py), "R": (b[2], py), "B": (px, b[1]), "O": (px, b[3])}.get(zijde, (px, py))
     naam = _vrije_naam(p, i, z)
     p.zet("ports", {"item": i, "naam": naam, "x": round(px, 2), "y": round(py, 2), "medium": medium, "vrij": 0})
     return naam
@@ -239,6 +241,12 @@ def _naam(p, e):
 def op_verbind(p, van, naar, medium=None):
     if medium and medium not in S.MEDIA:
         raise Fout(f"Onbekend medium '{medium}'. Kies uit: {', '.join(S.MEDIA)}.")
+    # een sensor naar een tank, meethuis of leiding trekken = koppelen, geen leiding
+    for a, b in ((van, naar), (naar, van)):
+        if a.get("item") and not a.get("leiding") and p.item(str(a["item"]))["type"] == "instrument":
+            o = None if b.get("leiding") else p.item(str(b["item"]))
+            if b.get("leiding") and p.conns.get(b["leiding"], {}).get("medium") != "signaal" or o and (S.cat(o["type"]) in ("apparaat", "hulpstuk") and o["type"] in S.TYPES):
+                return op_koppel_sensor(p, a["item"], b)
     nm = _naam(p, van), _naam(p, naar)
     c = p.conns[_verbind(p, van, naar, medium)]
     t = [f"{p.label(c[e])}.{c[e + 'p']}" if p.items[c[e]]["type"] in S.TYPES else n for e, n in zip("ab", nm)]
@@ -471,6 +479,9 @@ def op_verwijder_onderdeel(p, item, doorverbinden=False):
                 los.append(k)
     for q in list(p.poorten[i]):
         p.weg("ports", q)
+    for j in sorted(p.per_sheet[s]):  # sensoren die hieraan meten weer losmaken
+        if p.items[j].get("meet") == i:
+            p.pas("items", j, meet=None)
     p.weg("items", i)
     for k in los:
         _ruim(p, k)
@@ -629,7 +640,39 @@ def op_leiding(p, leiding, medium=None, richting=None, dn=None, lijnnr=None):
     return "Leiding: " + ", ".join(wat), None, leiding, c["sheet"], c["geom"][0] if c["geom"] else None
 
 
-OPS = {"verbind": op_verbind, "verwijder_leiding": op_verwijder_leiding, "knip": op_knip, "einde": op_einde, "heropen_einde": op_heropen_einde,
+def op_koppel_sensor(p, sensor, naar=None):
+    """vastleggen waar een sensor meet: aan een onderdeel, op een punt van een leiding, of nergens (naar=None)"""
+    it = p.item(sensor)
+    if it["type"] != "instrument":
+        raise Fout(f"{p.label(it['id'])} is geen sensor of instrument.")
+    lab, x, y = p.label(it["id"]), *midden(it)
+    if not naar:
+        if not it.get("meet") and not it.get("meet_xy"):
+            raise Fout(f"{lab} is nog niet gekoppeld.")
+        p.pas("items", it["id"], meet=None, meet_xy=None)
+        return f"{lab} losgekoppeld", it["id"], None
+    if naar.get("leiding"):
+        c = p.conns.get(naar["leiding"])
+        if not c or not c["geom"] or c["sheet"] != it["sheet"]:
+            raise Fout("Die leiding bestaat niet op deze tekening.")
+        if c["medium"] == "signaal":
+            raise Fout("Dat is een signaallijn, geen leiding.")
+        _, _, qx, qy = lijnpunt(c["geom"], naar.get("x", x), naar.get("y", y))
+        p.pas("items", it["id"], meet=None, meet_xy=[round(qx, 2), round(qy, 2)])
+        return f"{lab} gekoppeld aan {S.MEDIA[c['medium']]}-leiding", it["id"], None
+    o = p.item(str(naar.get("item", "")))
+    if o["sheet"] != it["sheet"]:
+        raise Fout("Sensor en onderdeel moeten op dezelfde tekening staan.")
+    if o["type"] not in S.TYPES:
+        if o["type"] in NODE and p.aan[o["id"]]:
+            p.pas("items", it["id"], meet=None, meet_xy=[round(v, 2) for v in midden(o)])
+            return f"{lab} gekoppeld aan leiding", it["id"], None
+        raise Fout("Kies een onderdeel of een leiding.")
+    p.pas("items", it["id"], meet=o["id"], meet_xy=None)
+    return f"{lab} gekoppeld aan {p.label(o['id'])}", it["id"], None
+
+
+OPS = {"koppel_sensor": op_koppel_sensor, "verbind": op_verbind, "verwijder_leiding": op_verwijder_leiding, "knip": op_knip, "einde": op_einde, "heropen_einde": op_heropen_einde,
        "wijzig": op_wijzig, "nieuw_onderdeel": op_nieuw_onderdeel, "verwijder_onderdeel": op_verwijder_onderdeel, "poort_toevoegen": op_poort_toevoegen,
        "poort_hernoemen": op_poort_hernoemen, "poort_verwijderen": op_poort_verwijderen, "poort_verplaatsen": op_poort_verplaatsen,
        "aansluiting_verplaatsen": op_aansluiting_verplaatsen, "standen": op_standen, "leiding": op_leiding}

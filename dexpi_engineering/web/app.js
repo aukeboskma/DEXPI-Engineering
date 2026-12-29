@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KLEUR = {product:'#2e7d32',cip:'#e08a00',water:'#1976d2',ijswater:'#0097a7',heetwater:'#c62828',accuwater:'#7b61c4',stoom:'#d81b60',lucht:'#607d8b',signaal:'#7cb342',overig:'#444'};
-const REP = {onderbreking:'Onderbreking gedicht',hoek:'Hoek dichtgemaakt',t_stuk:'T-stuk aangesloten',onderdeel:'Aangesloten op onderdeel',medium:'Op leiding met ander medium',apparaat:'Apparaat herkend',tekst:'Einde benoemd',dop:'Einde is een dop',afvoer:'Op afvoer aangesloten',lek:'Lekleiding',stuur:'Stuurleiding',dubbel:'Dubbel stukje weg',legenda:'Los lijntje weg',tekening:'Tekeningen gekoppeld'};
+const REP = {onderbreking:'Onderbreking gedicht',hoek:'Hoek dichtgemaakt',t_stuk:'T-stuk aangesloten',onderdeel:'Aangesloten op onderdeel',medium:'Op leiding met ander medium',apparaat:'Apparaat herkend',tekst:'Einde benoemd',dop:'Einde is een dop',monster:'Monsternamepunt aangesloten',sensor:'Sensor gekoppeld',afvoer:'Op afvoer aangesloten',lek:'Lekleiding',stuur:'Stuurleiding',dubbel:'Dubbel stukje weg',legenda:'Los lijntje weg',tekening:'Tekeningen gekoppeld'};
 let ST = null, SO = null, T = null, tek = {}, stap = null, tab = 'einden', lijst = [], keuze = null, stand = 'kies', zekerOok = false, tekNr = null, versie = '', achter = false;
 
 // ---------------------------------------------------------------- server
@@ -146,6 +146,8 @@ async function laadTekening(s, zelfde) {
   tekenLijst(); await laadPaneel(); teken();
 }
 const bestaat = k => k.soort === 'item' ? T.items.has(k.id) : k.soort === 'conn' ? T.conns.has(k.id) : k.soort === 'rep' ? T.nieuw.has(k.id) : true;
+const omtrek = i => i.kop ? [Math.min(i.bb[0], i.kop[0]), Math.min(i.bb[1], i.kop[1]), Math.max(i.bb[2], i.kop[2]), Math.max(i.bb[3], i.kop[3])] : i.bb;
+const meetPunt = i => { if (i.meet_xy) return i.meet_xy; const o = T.items.get(i.meet); if (!o) return mid(i); const [x, y] = mid(i), v = omtrek(o); return [Math.max(v[0], Math.min(v[2], x)), Math.max(v[1], Math.min(v[3], y))]; };
 const mid = i => [(i.bb[0] + i.bb[2]) / 2, (i.bb[1] + i.bb[3]) / 2];
 const KNOOP = t => t === 'knoop' || t === 'eind' || t === 'grens';
 const label = i => !i ? '' : i.tag || (i.type === 'verwijzing' ? '→ ' + [i.ref?.tekening, i.ref?.code, i.ref?.naam].filter(Boolean).join(' ') : i.type === 'grens' ? i.opm : SO.types[i.type]?.naam || SO.intern[i.type] || i.type);
@@ -184,6 +186,11 @@ function schets() {
     if (Math.abs(c.dir) === 1 && Z.k > 2.2 && c.medium !== 'signaal') pijl(c);
   }
   if (Z.k > 1.4) { g.fillStyle = '#1c2733'; for (const [x, y, h, rot, s] of bg.t) { if (h * Z.k < 5 || x < x0 - 60 || x > x1 || y < y0 - 60 || y > y1 + 60) continue; g.save(); g.translate(x, y); if (rot) g.rotate(-rot * Math.PI / 180); g.font = `${h * 1.25}px "Segoe UI",Verdana,sans-serif`; g.fillText(s, 0, 0); g.restore(); } }
+  if (Z.k > 1.1 || keuze?.soort === 'item') for (const i of T.items.values()) if (i.type === 'instrument' && (i.meet || i.meet_xy)) {
+    const kies = keuze?.soort === 'item' && (keuze.id === i.id || keuze.id === i.meet); if (!kies && Z.k <= 1.1) continue;
+    const [x, y] = mid(i), [a, b] = meetPunt(i); g.strokeStyle = g.fillStyle = '#8e24aa'; g.globalAlpha = kies ? 1 : .55; g.lineWidth = (kies ? 3 : 1.4) * px; lijn([[x, y], [a, b]]); g.stroke(); rond(a, b, (kies ? 5 : 3) * px); g.fill();
+    if (kies) { const m = 2 * px, r = Math.min(i.bb[2] - i.bb[0], i.bb[3] - i.bb[1]) / 2 + m; g.beginPath(); g.roundRect(i.bb[0] - m, i.bb[1] - m, i.bb[2] - i.bb[0] + 2 * m, i.bb[3] - i.bb[1] + 2 * m, r); g.stroke(); } g.globalAlpha = 1;
+  }
   for (const i of T.items.values()) {
     if (!zicht(i.bb)) continue; const [x, y] = mid(i), t = i.type;
     if (t === 'eind') { g.strokeStyle = '#c62828'; g.lineWidth = 2.5 * px; rond(x, y, Math.max(.9, 6 * px)); g.stroke(); }
@@ -196,7 +203,7 @@ function schets() {
   }
   if (keuze) {
     g.strokeStyle = '#0b5cad'; g.lineWidth = 3 * px;
-    if (keuze.soort === 'item') { const i = T.items.get(keuze.id); if (i) { if (KNOOP(i.type)) { rond(...mid(i), 13 * px); g.stroke(); } else { const m = 5 * px; g.strokeRect(i.bb[0] - m, i.bb[1] - m, i.bb[2] - i.bb[0] + 2 * m, i.bb[3] - i.bb[1] + 2 * m); poortNamen(i, px); } } }
+    if (keuze.soort === 'item') { const i = T.items.get(keuze.id); if (i) { if (KNOOP(i.type)) { rond(...mid(i), 13 * px); g.stroke(); } else { const m = 5 * px, b = omtrek(i); g.strokeRect(b[0] - m, b[1] - m, b[2] - b[0] + 2 * m, b[3] - b[1] + 2 * m); poortNamen(i, px); } } }
     if (keuze.soort === 'rep' && T.nieuw.get(keuze.id)?.plek) { const [x, y] = T.nieuw.get(keuze.id).plek; g.strokeStyle = '#b35c00'; rond(x, y, Math.max(7, 26 * px)); g.stroke(); }
     if (keuze.soort === 'plek') { g.strokeStyle = '#b35c00'; rond(keuze.x, keuze.y, Math.max(7, 26 * px)); g.stroke(); }
   }
@@ -214,13 +221,14 @@ function pijl(c) {
 }
 // wat ligt er onder de muis?
 function opLijn(geom, x, y) { let b = [1e9, 0, 0]; for (let n = 1; n < geom.length; n++) { const [ax, ay] = geom[n - 1], [bx, by] = geom[n], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0, qx = ax + t * dx, qy = ay + t * dy, d = Math.hypot(x - qx, y - qy); if (d < b[0]) b = [d, qx, qy]; } return b; }
+const inVak = (b, x, y, m) => x >= b[0] - m && x <= b[2] + m && y >= b[1] - m && y <= b[3] + m;
 function raak(x, y, wat = 'alles') {
   const r = 11 / Z.k; let b = null; const beter = (d, o) => { if (d <= r && (!b || d < b.d)) b = {d, ...o}; };
   if (wat !== 'leiding') {
     for (const i of T.items.values()) if (KNOOP(i.type)) { const [a, c] = mid(i); beter(Math.hypot(a - x, c - y) * (i.type === 'knoop' ? 1.6 : .6), {soort:'item', id:i.id, x:a, y:c, type:i.type}); }
     if (Z.k > 3.2 || wat === 'punt' || keuze?.soort === 'item') for (const [i, l] of T.ports) if (Z.k > 3.2 || wat === 'punt' || keuze?.id === i) for (const p of l) beter(Math.hypot(p.x - x, p.y - y) * .8, {soort:'poort', id:i, poort:p.naam, x:p.x, y:p.y});
     if (b && (b.type !== 'knoop' || wat === 'punt')) return b; b = null;
-    let kl = 1e9; for (const i of T.items.values()) if (!KNOOP(i.type) && x >= i.bb[0] - 2 / Z.k && x <= i.bb[2] + 2 / Z.k && y >= i.bb[1] - 2 / Z.k && y <= i.bb[3] + 2 / Z.k) { const o = (i.bb[2] - i.bb[0]) * (i.bb[3] - i.bb[1]); if (o < kl) { kl = o; b = {soort:'item', id:i.id, x:mid(i)[0], y:mid(i)[1], type:i.type}; } }
+    let kl = 1e9; for (const i of T.items.values()) if (!KNOOP(i.type) && inVak(omtrek(i), x, y, 3 / Z.k)) { const o = (i.bb[2] - i.bb[0]) * (i.bb[3] - i.bb[1]); if (o < kl) { kl = o; b = {soort:'item', id:i.id, x:mid(i)[0], y:mid(i)[1], type:i.type}; } }
     if (b && kl < 4000) return b;
   }
   const vak = b; b = null;
@@ -253,7 +261,7 @@ doek.addEventListener('pointermove', e => {
     else if (sleep.weg) { Z.x = sleep.z.x + e.offsetX - sleep.sx; Z.y = sleep.z.y + e.offsetY - sleep.sy; }
     return teken();
   }
-  const h = stand === 'nieuw' && !vraagPunt ? null : raak(...muis, stand === 'verbind' || vraagPunt && !vraagPunt.vrij ? 'punt' : stand === 'knip' ? 'leiding' : 'alles');
+  const h = stand === 'nieuw' && !vraagPunt ? null : raak(...muis, stand === 'verbind' || vraagPunt && !vraagPunt.vrij && !vraagPunt.doel ? 'punt' : stand === 'knip' ? 'leiding' : 'alles');
   const oud = hang; hang = h && (stand !== 'kies' || vraagPunt || h.soort === 'poort' || h.type === 'eind') ? h : null;
   if (stand === 'kies' && !vraagPunt) doek.style.cursor = h ? 'pointer' : 'default';
   if (oud || hang || eerstePunt) teken();
@@ -263,7 +271,7 @@ doek.addEventListener('pointerup', async e => {
   if (s.vak) { const [a, b] = s.vak, bb = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; let [bw, bh] = [bb[2] - bb[0], bb[3] - bb[1]]; if (!s.weg) { bw = bh = 5; } if (Math.min(bw, bh) < .5) return teken(); const cx = s.weg ? (bb[0] + bb[2]) / 2 : w[0], cy = s.weg ? (bb[1] + bb[3]) / 2 : w[1]; await doe('nieuw_onderdeel', {sheet:tekNr, type:$('#nieuwtype').value, x:cx, y:cy, b:bw, h:bh}, r => { zetStand('kies'); selecteer({soort:'item', id:r.item}); $('#f-tag')?.focus(); }); return; }
   if (s.van) { const h = hang; hang = null; tip(); if (h) await verbind(alsPunt(s.van), alsPunt(h)); return teken(); }
   if (s.weg || s.knop) return;
-  if (vraagPunt) { const v = vraagPunt; const h = v.vrij ? {x:w[0], y:w[1]} : raak(...w, 'punt'); if (!h) return; vraagPunt = null; hang = null; tip(); await v.klaar(h); return teken(); }
+  if (vraagPunt) { const v = vraagPunt; const h = v.vrij ? {x:w[0], y:w[1]} : raak(...w, v.doel ? 'alles' : 'punt'); if (!h) return; vraagPunt = null; hang = null; tip(); await v.klaar(h); return teken(); }
   if (stand === 'verbind') { const h = raak(...w, 'punt'); if (!h) return meld('Hier zit geen poort, einde of leiding.', true); if (!eerstePunt) { eerstePunt = h; tip(); return teken(); } const a = eerstePunt; eerstePunt = null; hang = null; await verbind(alsPunt(a), alsPunt(h)); tip(); return; }
   if (stand === 'knip') { const h = raak(...w, 'leiding'); if (h?.soort === 'conn') await doe('knip', {leiding:h.id, x:h.x, y:h.y}); return; }
   const h = raak(...w); if (!h) { keuze = null; laadPaneel(); return teken(); }
@@ -385,10 +393,22 @@ function overkant(i, poort) { // eerste onderdelen achter deze poort
   return uit;
 }
 let standNu = null;
+function pSensor(P, i) {
+  const o = i.meet && T.items.get(i.meet), los = !o && !i.meet_xy, lijnen = (T.aan.get(i.id) || []).map(c => T.conns.get(c)).map(c => c.a === i.id ? [c.b, c.bp] : [c.a, c.ap]);
+  P.innerHTML = `${terug()}<h2>${esc(i.tag || 'Sensor zonder tag')}</h2><p>${esc(i.wat || 'Sensor')}</p>
+  <h3>Meet aan</h3><p>${o ? `<button class="link" data-ga="${esc(o.id)}">${esc(label(o))}</button>` : i.meet_xy ? 'Een leiding (paarse stip)' : 'Nog niet gekoppeld'}</p>
+  <div class="knoppen"><button class="${los ? 'hoofd' : ''}" id="kop">${los ? 'Koppelen' : 'Anders koppelen'}</button>${los ? '' : '<button class="weg" id="ontk">Loskoppelen</button>'}</div>
+  ${lijnen.length ? `<h3>Signaal loopt naar</h3><p>${lijnen.map(([j, q]) => T.items.get(j) ? `<button class="link" data-ga="${esc(j)}">${esc(T.items.get(j).type === 'eind' ? 'open einde' : label(T.items.get(j)))}${q && q !== 'signaal' ? '.' + esc(q) : ''}</button>` : '').join('<br>')}</p>` : ''}
+  <label class="veld">Tag<input id="f-tag" value="${esc(i.tag)}" placeholder="bijv. LSHH100105"></label>${i.functies?.length ? `<p class="klein zacht">In het bolletje: ${esc(i.functies.join(', '))}</p>` : ''}`;
+  zetTerug(); ga(P); $('#f-tag').onchange = e => doe('wijzig', {item:i.id, tag:e.target.value});
+  $('#kop').onclick = () => { vraagPunt = {doel:true, tekst:'Klik op de tank, het onderdeel of de leiding waar deze sensor meet', klaar:h => doe('koppel_sensor', {sensor:i.id, naar:h.soort === 'conn' ? {leiding:h.id, x:h.x, y:h.y} : {item:h.id}})}; tip(); };
+  if ($('#ontk')) $('#ontk').onclick = () => doe('koppel_sensor', {sensor:i.id});
+}
 function pOnderdeel(P, i) {
-  const pl = T.ports.get(i.id) || [], t = SO.types[i.type], nr = T.naar[i.id] || [], zelfde = i.blok ? [...T.items.values()].filter(o => o.blok === i.blok).length : 0;
+  const pl = T.ports.get(i.id) || [], t = SO.types[i.type], nr = T.naar[i.id] || [], sens = [...T.items.values()].filter(x => x.type === 'instrument' && x.meet === i.id).sort((a, b) => (a.tag || '~') < (b.tag || '~') ? -1 : 1), zelfde = i.blok ? [...T.items.values()].filter(o => o.blok === i.blok).length : 0;
   if (!t) { // instrument, verwijzing
-    P.innerHTML = `${terug()}<h2>${esc(label(i))}</h2><p class="zacht">${esc(SO.intern[i.type])}${i.functies ? ': ' + esc(i.functies.join(', ')) : ''}</p>
+    if (i.type === 'instrument') return pSensor(P, i);
+    P.innerHTML = `${terug()}<h2>${esc(label(i))}</h2><p class="zacht">${esc(SO.intern[i.type])}</p>
     ${i.type === 'verwijzing' ? `<h3>Loopt door naar</h3>${nr.map(n => `<p><button class="link" data-spring="${esc(n.item)}">${esc(n.sheet)}: ${esc(n.naam)}</button> <button class="weg" data-los="${esc(n.id)}">Losmaken</button></p>`).join('') || '<p>Nog niet gekoppeld.</p>'}<label class="veld">Koppelen aan een vlag op een andere tekening<input id="f-vlag" placeholder="Zoek op code of naam"></label><div id="vlaguit"></div>` : `<label class="veld">Tag<input id="f-tag" value="${esc(i.tag)}"></label>`}`;
     zetTerug(); if ($('#f-tag')) $('#f-tag').onchange = e => doe('wijzig', {item:i.id, tag:e.target.value});
     P.querySelectorAll('[data-spring]').forEach(b => b.onclick = prob(() => springNaar(nr.find(n => n.item === b.dataset.spring)))); P.querySelectorAll('[data-los]').forEach(b => b.onclick = () => doe('verwijder_leiding', {leiding:b.dataset.los}));
@@ -401,6 +421,7 @@ function pOnderdeel(P, i) {
   ${i.blok ? `<label class="regel" style="padding:0"><input type="checkbox" id="f-alle"> Soort wijzigen voor alle blokken '${esc(i.blok)}' (${zelfde} op deze tekening)</label>` : ''}
   <h3>Poorten</h3><table>${pl.map(p => `<tr><td><input value="${esc(p.naam)}" data-pn="${esc(p.naam)}" title="Naam van de poort"><td>${overkant(i.id, p.naam).map(([j, n]) => `<button class="link" data-ga="${esc(j)}">${esc(n)}</button>`).join('<br>') || '<span class="zacht">vrij</span>'}<td>${p.vrij ? `<button data-pw="${esc(p.naam)}" class="weg" title="Poort verwijderen">×</button>` : ''}`).join('')}</table>
   <div class="knoppen"><button id="plus">+ Poort</button></div>
+  <h3>Sensoren</h3>${sens.length ? `<table>${sens.map(x => `<tr><td><button class="link" data-ga="${esc(x.id)}">${esc(x.tag || 'zonder tag')}</button><td>${esc(x.wat)}<td><button class="weg" data-sl="${esc(x.id)}" title="Loskoppelen">×</button>`).join('')}</table>` : '<p class="zacht">Geen sensoren gekoppeld.</p>'}<div class="knoppen"><button id="splus">+ Sensor koppelen</button></div>
   ${pl.length > 1 && t.cat !== 'apparaat' || Object.keys(i.standen || {}).length ? '<div id="standen"></div>' : ''}
   <label class="veld">Opmerking<input id="f-opm" value="${esc(i.opm)}"></label>
   <h3>Onderdeel verwijderen</h3><div class="knoppen"><button class="weg" id="wegi">Verwijderen <kbd>Del</kbd></button>${pl.filter(p => !p.vrij && p.medium !== 'signaal').length === 2 ? '<button class="weg" id="wegd">Verwijderen en leiding doortrekken</button>' : ''}</div>`;
@@ -409,6 +430,8 @@ function pOnderdeel(P, i) {
   $('#f-type').onchange = e => doe('wijzig', {item:i.id, type:e.target.value, ...($('#f-alle')?.checked ? {alle_zelfde_blok:true} : {})});
   P.querySelectorAll('[data-pn]').forEach(b => b.onchange = () => doe('poort_hernoemen', {item:i.id, oud:b.dataset.pn, nieuw:b.value})); P.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => doe('poort_verwijderen', {item:i.id, naam:b.dataset.pw}));
   $('#plus').onclick = () => { vraagPunt = {vrij:true, tekst:'Klik op de rand van het onderdeel waar de poort moet komen', klaar:h => doe('poort_toevoegen', {item:i.id, x:Math.max(i.bb[0], Math.min(i.bb[2], h.x)), y:Math.max(i.bb[1], Math.min(i.bb[3], h.y))})}; tip(); };
+  P.querySelectorAll('[data-sl]').forEach(b => b.onclick = () => doe('koppel_sensor', {sensor:b.dataset.sl}));
+  $('#splus').onclick = () => { vraagPunt = {doel:true, tekst:'Klik op de sensor die hieraan meet', klaar:h => T.items.get(h.id)?.type === 'instrument' ? doe('koppel_sensor', {sensor:h.id, naar:{item:i.id}}) : meld('Dat is geen sensor.', true)}; tip(); };
   $('#wegi').onclick = verwijder; if ($('#wegd')) $('#wegd').onclick = () => doe('verwijder_onderdeel', {item:i.id, doorverbinden:true}, () => { keuze = null; paneel(); });
   if ($('#standen')) standen(i, pl);
 }
@@ -431,7 +454,7 @@ function standen(i, pl) {
 }
 async function verwijder() {
   if (keuze?.soort === 'conn') return doe('verwijder_leiding', {leiding:keuze.id}, () => { keuze = null; paneel(); });
-  if (keuze?.soort === 'item') { const i = T.items.get(keuze.id); if (i.type === 'eind') return doe('verwijder_leiding', {leiding:T.aan.get(i.id)[0]}, () => volgende(keuze?.uitLijst ?? 0)); if (SO.types[i.type]) return doe('verwijder_onderdeel', {item:i.id}, () => { keuze = null; paneel(); }); }
+  if (keuze?.soort === 'item') { const i = T.items.get(keuze.id); if (i.type === 'instrument') return meld('Een sensor kun je loskoppelen in het paneel rechts.', true); if (i.type === 'eind') return doe('verwijder_leiding', {leiding:T.aan.get(i.id)[0]}, () => volgende(keuze?.uitLijst ?? 0)); if (SO.types[i.type]) return doe('verwijder_onderdeel', {item:i.id}, () => { keuze = null; paneel(); }); }
 }
 
 // ---------------------------------------------------------------- kop, zoeken, toetsen
@@ -481,6 +504,6 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 prob(async () => {
   SO = await api('soorten'); await status();
   $('#nieuwtype').innerHTML = Object.entries(SO.types).filter(([k]) => k !== 'onbekend').map(([k, v]) => `<option value="${k}">${esc(v.naam)}</option>`).join('');
-  $('#legenda').innerHTML = '<details><summary>Kleuren</summary><div><i class="rond"></i> open einde</div>' + Object.entries(SO.media).filter(([k]) => k !== 'overig').map(([k, v]) => `<div><i style="background:${KLEUR[k]}"></i>${esc(v)}</div>`).join('') + '</details>';
+  $('#legenda').innerHTML = '<details><summary>Kleuren</summary><div><i class="rond"></i> open einde</div>' + Object.entries(SO.media).filter(([k]) => k !== 'overig').map(([k, v]) => `<div><i style="background:${KLEUR[k]}"></i>${esc(v)}</div>`).join('') + '<div><i style="background:#8e24aa"></i>sensor meet hier</div></details>';
   zetStand('kies'); naarStap(ST.project?.tekeningen.length ? 'nakijken' : 'inladen'); luister();
 })();

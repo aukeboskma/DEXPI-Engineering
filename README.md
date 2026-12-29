@@ -32,6 +32,10 @@ Elke wijziging is meteen opgeslagen. Er zijn geen voorstellen die je nog moet to
 
 Elk onderdeel heeft poorten met een naam. Een mixproof-klep heeft er vier: `B-L` en `B-R` (bovenste leiding) en `O-L` en `O-R` (onderste). Per stand ligt vast welke poorten met elkaar verbonden zijn. Dat is per klep aan te passen, of in één keer voor alle gelijke kleppen.
 
+## Sensoren
+
+Klik op een tank, klep of pomp: rechts staan de sensoren die daaraan meten. Klik op een sensor om te zien waar hij meet, of om hem ergens anders aan te koppelen. Een paarse lijn laat de koppeling zien.
+
 ## Een lokale AI laten meewerken (MCP)
 
 Zolang het programma draait, staat de AI-koppeling op `http://127.0.0.1:8765/mcp`. In LM Studio (`mcp.json`):

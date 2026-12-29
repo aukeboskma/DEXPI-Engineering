@@ -1,5 +1,28 @@
 # Wijzigingen
 
+## 1.1.0 (29-12-2026)
+
+- Sensoren (niveau, temperatuur, druk, stroming, standmelders, toerental) worden zichtbaar gekoppeld aan de tank, klep, pomp of leiding waar ze meten. Paarse lijn in de tekening, lijst bij het onderdeel.
+- Koppelen, anders koppelen en loskoppelen in de editor en door de AI.
+- Nieuwe controle: sensor niet gekoppeld. Nieuwe lijst bij export: sensoren.csv. De koppeling staat ook in DEXPI.
+- Roerwerken op grote tanks worden herkend.
+
+## 1.0.2 (29-12-2026)
+
+- Tanks: het dakje van kleine schuine lijntjes boven op een tank is geen leiding meer. De CIP-aansluiting bovenop heet nu poort CIP.
+- Een ontluchtingspijp die met twee lijnen getekend is, is één aansluiting (poort ONTL).
+- Het sproeisymbool binnen in een tank is een sproeibol en geen slang.
+- Monstername: het MN-nummer komt op het monsternamepunt. Een septum wordt aangesloten op de leiding of tank waar het naartoe wijst, ook als het met losse lijntjes getekend is.
+- Monsterkranen hebben poorten P, CIP, LUCHT en UIT, met standen, en zitten vast aan de afvoer eronder.
+
+## 1.0.1 (28-12-2026)
+
+- Regelkleppen: blok met huis en bolle kop wordt herkend (werd overgeslagen). De bolle kop hoort nu bij de klep en is aan te klikken; het stuursignaal zit op poort ACT.
+- CV-tags komen op de regelklep en niet meer op de klep ernaast.
+- Tags met een spatie ("CV 900101") en tags op leverancierslagen worden gelezen.
+- Sproeibollen en pulsatiedempers worden herkend.
+- Nieuwe controle: regelklep zonder stuursignaal.
+
 ## 1.0.0 (28-12-2026)
 
 Opnieuw opgebouwd; vervangt 0.9.0-beta.
