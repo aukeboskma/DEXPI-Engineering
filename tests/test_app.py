@@ -443,6 +443,39 @@ def test_verplaatste_leiding_wordt_niet_overschreven(tmp_path):
     heel(p)
 
 
+def test_lekbak(tmp_path):
+    d = ezdxf.new()
+    d.layers.add("CP_Process")
+    b = d.blocks.new("OnPage Connector")
+    b.add_lwpolyline([(0, 0), (3, -3), (0, -6), (-3, -3)], close=True)
+    m = d.modelspace()
+    L = lambda laag, *p: m.add_lwpolyline(p, dxfattribs={"layer": laag})
+    # twee bakken op de productlaag en één met dunne lijnen; achter de eerste loopt een leiding langs
+    for laag, x in (("CP_Process", 0), ("CP_Process", 100), ("0", 200)):
+        L(laag, (x, 6), (x, 0), (x + 40, 0), (x + 40, 6))
+        L(laag, (x + 30, 0), (x + 30, -6))
+        m.add_blockref("OnPage Connector", (x + 30, -6))
+    L("CP_Process", (10, 40), (10, -40))
+    # een gewone leiding in U-vorm met een aftakking is geen lekbak
+    L("CP_Process", (300, 6), (300, 0), (340, 0), (340, 6))
+    L("CP_Process", (320, 0), (320, -30))
+    pad = tmp_path / "9009_Lekbak_Rev1.dxf"
+    d.saveas(pad)
+    p = Project(tmp_path / "l.dexpiproj")
+    r = inlezen.laad(p, [pad])
+    assert not r["mislukt"], r
+    heel(p)
+    bak = sorted((i for i in p.items.values() if i["type"] == "lekbak"), key=lambda i: i["bb"][0])
+    assert [i["bb"][0] for i in bak] == [0, 100, 200]
+    for i in bak:
+        assert len(p.aan[i["id"]]) == 1
+        c = p.conns[next(iter(p.aan[i["id"]]))]
+        assert {p.items[c[e]]["type"] for e in "ab"} == {"lekbak", "lekpunt"}
+        assert c["medium"] == "overig"
+    assert {i["bb"][0] for i in p.einden() if i["bb"][0] < 300} == {10}
+    assert len(p.bij("9009", 10, 0, .5)) == 1 and p.bij("9009", 10, 0, .5)[0][1]["geom"][0][0] == 10
+
+
 def test_aantal_poorten_in_dexpi(p, tmp_path):
     from lxml import etree
     D = lambda op, **q: bewerken.voer_uit(p, op, q, "jij")
