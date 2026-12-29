@@ -101,14 +101,51 @@ def cat(t: str) -> str:
 
 
 MEDIA = {"product": "Product", "cip": "CIP", "water": "Water", "ijswater": "IJswater", "heetwater": "Heet water",
-         "accuwater": "Accuwater", "stoom": "Stoom / condensaat", "lucht": "Perslucht", "signaal": "Stuursignaal", "overig": "Overig"}
+         "accuwater": "Accuwater", "proceswater": "Proceswater", "drinkwater": "Drink-/leidingwater", "onthardwater": "Onthard water",
+         "permeaat": "Permeaat", "polished": "Polished water", "spoelwater": "Spoelwater", "desinfectie": "Desinfectiewater", "wrongelwater": "Wrongelwaswater",
+         "condensaat": "Condensaat", "chemie": "Loog / zuur / chloor", "dosering": "Dosering (stremsel e.d.)", "afvalwater": "Riool / afvalwater",
+         "stoom": "Stoom / condensaat", "lucht": "Perslucht", "signaal": "Stuursignaal", "ontluchting": "Ontluchting", "overig": "Overig", "service": "Onbekend (servicelaag)"}
+KLEUR = {"product": "#2e7d32", "cip": "#e08a00", "water": "#1976d2", "ijswater": "#0097a7", "heetwater": "#c62828", "accuwater": "#7b61c4", "proceswater": "#1e88e5",
+         "drinkwater": "#0d47a1", "onthardwater": "#5c6bc0", "permeaat": "#26a69a", "polished": "#42a5f5", "spoelwater": "#6d9eeb", "desinfectie": "#ab47bc",
+         "wrongelwater": "#8d6e63", "condensaat": "#ec7a9c", "chemie": "#b7950b", "dosering": "#a1887f", "afvalwater": "#5d4037", "stoom": "#d81b60", "lucht": "#607d8b",
+         "signaal": "#7cb342", "ontluchting": "#ff8a65", "overig": "#444444", "service": "#9e9e9e"}
+# wat er in een leiding zit volgens een tekst op een vlag, tank of naast de leiding
+STOF = [(k, re.compile(r, re.I)) for k, r in (
+    ("wrongelwater", r"wrongel ?was"), ("desinfectie", r"desinfect"), ("spoelwater", r"spoel ?water|naspoel"), ("permeaat", r"(w\d.)?permeaat"),
+    ("onthardwater", r"onthard|soft ?water"), ("polished", r"polished"), ("drinkwater", r"drink ?water|leiding ?water"), ("proceswater", r"(w\d.)?proce\w* ?water"),
+    ("accuwater", r"\baccu"), ("ijswater", r"ijs ?water|ice ?water"), ("heetwater", r"(heet|warm|hot) ?water"), ("condensaat", r"\w*condens(aat|ate)"),
+    ("stoom", r"\b(stoom|steam)\b"), ("lucht", r"\b(pers)?lucht\b|\bair\b"), ("chemie", r"loog\b|salpeter|\bzuur\b|\bchloor"),
+    ("dosering", r"stremsel|ingredi[eë]nt"), ("afvalwater", r"riool|meetput|afval ?water"))]
+
+
+def stof(tekst: str | None) -> tuple[str | None, int]:
+    """Medium dat als eerste in de tekst genoemd wordt, en hoe zwak dat bewijs is (0 = sterk).
+
+    Verderop in de tekst, of zonder 'water' erbij, is het vaak de bestemming en niet wat erdoor stroomt."""
+    tekst = (tekst or "").strip()
+    l = [(m.start(), n, k) for n, (k, r) in enumerate(STOF) if (m := r.search(tekst))]
+    if not l:
+        return ("water", 8) if re.search(r"water", tekst, re.I) else (None, 0)
+    plek, _, k = min(l)
+    if k in ("dosering", "chemie"):
+        return k, 8
+    return k, 3 if plek > 4 or k == "accuwater" and not re.search(r"water|warm|koud|kw", tekst, re.I) else 0
+
+
 LAAG_MEDIUM = {
     "CP_Process": "product", "CP_Process_derder": "product", "CP_CIP": "cip", "04-CIP VEILIG": "cip", "CP_CIP_Hide": "cip",
-    "CP_Service": "accuwater", "Water": "water", "04-WATER": "water", "CP_service hot": "heetwater", "CP_Service_COLD": "ijswater",
+    "CP_Service": "service", "Water": "water", "04-WATER": "water", "CP_service hot": "heetwater", "CP_Service_COLD": "ijswater",
     "Stoom": "stoom", "CP_Air": "lucht", "CP_Electric": "signaal", "CP_Process_40bar": "product", "CP_Process Hide": "product",
     "CP_Process_hide": "product", "CP_Polished water": "water", "04-LUCHT": "lucht", "CP_Process water thin": "water",
     "REINIGING": "cip", "NASPOEL": "water",
 }
+
+
+def laagsleutel(med: str) -> str:
+    """vaste naam voor de herkenning van leidingen; de servicelaag heette in eerdere versies accuwater"""
+    return "accuwater" if med == "service" else med
+
+
 TAGLAGEN = {"CP_Item", "PJG_GEN - Equipement texte"}
 
 

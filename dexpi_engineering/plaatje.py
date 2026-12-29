@@ -9,8 +9,6 @@ from PIL import Image, ImageDraw, ImageFont
 from . import soorten as S
 from .project import Fout, Project
 
-KLEUR = {"product": "#2e7d32", "cip": "#e08a00", "accuwater": "#7b61c4", "water": "#1976d2", "heetwater": "#c62828", "ijswater": "#0097a7", "stoom": "#d81b60", "lucht": "#607d8b", "signaal": "#7cb342"}
-
 
 def _font(n):
     for f in ("arial.ttf", "DejaVuSans.ttf"):
@@ -41,7 +39,7 @@ def png(p: Project, sheet: str, bb=None, breed: int = 1400) -> bytes:
             d.line([P(q) for q in g], fill=kl, width=1)
     for c in p.conns.values():
         if c["sheet"] == sheet and c["geom"]:
-            d.line([P(q) for q in c["geom"]], fill=KLEUR.get(c["medium"], "#000"), width=max(2, min(5, int(k * .5))))
+            d.line([P(q) for q in c["geom"]], fill=S.KLEUR.get(c["medium"], "#000"), width=max(2, min(5, int(k * .5))))
     for i in p.per_sheet[sheet]:  # sensor naar meetpunt
         it = p.items[i]
         if it["type"] == "instrument" and (it.get("meet") or it.get("meet_xy")):
